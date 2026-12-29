@@ -1,4 +1,4 @@
-const V = "nf-v31", RT = "nf-rt-v2", TILES = "nf-tiles-v1";
+const V = "nf-v32", RT = "nf-rt-v2", TILES = "nf-tiles-v1";
 const CORE = ["./", "index.html", "app.js","calculs.js","exemples.js","partage.js","qrcode.min.js","fiche.html","harmonize.js","bandes.html","ventes.html","documents.html","rapports.html","messages.html","equipe.html","stock.html","carnet.html","push-client.js","notif-pro.js","scan.js","jsqr.min.js","assets/nav-bg.jpg","assets/fond.jpg", "alerte.js", "offline.js", "gabon.js", "firebase-config.js", "manifest.json", "fix-menu.css", "assets/accueil.jpg", "assets/banniere.jpg", "assets/challenge.png", "assets/fermes.png", "assets/fond.svg", "assets/icone-192.png", "assets/icone-512.png", "assets/logo.jpg", "assets/logos.png", "activite.js", "comptes.js"];
 const CDN = [
   "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js",

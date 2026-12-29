@@ -1103,3 +1103,65 @@ onAuthStateChanged(auth, async u => {
   suivre("carnet", l => CA = l, staff);
   suivre("campagnes", l => CB = l, staff);
 });
+
+/* Démo enrichie */
+const DP_NOMS = ["MBA", "OBAME", "NDONG", "MOUSSAVOU", "ONDO", "KOUMBA", "NZIGOU", "MINTSA", "BOUKANDOU", "ESSONO", "MAGANGA", "NGOMA", "OVONO"];
+const DP_PRE = ["Jean", "Marie", "Paul", "Sylvie", "Hervé", "Carine", "Brice", "Nadège", "Franck", "Mireille", "Ulrich"];
+const DP = [1, 2].flatMap(k => DEMO.map((d, i) => {
+  const r = 0.65 + ((i * 7 + k * 5) % 9) / 10, nom = DP_NOMS[(i + k * 5) % DP_NOMS.length], prenom = DP_PRE[(i * 3 + k) % DP_PRE.length];
+  return { ...d, id: d.id + "-v" + k, nom: d.nom + (k === 1 ? " · Site Nord" : " · Site Sud"), eff: Math.round((d.eff || 0) * r), surf: +((d.surf || 0) * r).toFixed(1), prod: Math.round((d.prod || 0) * r), ex: { ...d.ex, nom, prenom, bio: "Profil fictif de démonstration." }, k, i };
+}));
+const dpJour = j => new Date(Date.now() - j * 864e5).toISOString().slice(0, 10);
+const DP_LOTS = [["Poulets de chair", "DÉMO Bande 1", 800, 40], ["Pondeuses", "DÉMO Ponte", 600, 55], ["Porcs", "DÉMO Porcherie", 45, 70]];
+function dpDocs() {
+  const out = [];
+  DP.forEach(d => {
+    if (EX.some(e => e.id === "demo-" + d.id)) return;
+    const v = PROVINCES[d.prov].villes[d.ville], lat = +(v.lat + ((d.i * 13 + d.k * 7) % 21 - 10) * .006).toFixed(5), lng = +(v.lng + ((d.i * 11 + d.k * 3) % 21 - 10) * .006).toFixed(5);
+    out.push(["profils", "demo_" + d.id, { demo: true, uid: "demo_" + d.id, nom: d.ex.prenom + " " + d.ex.nom, photo: "", profil: d.ex.profil, prov: d.ex.rprov, ville: d.ex.rville, bio: d.ex.bio, photos: [], updated: serverTimestamp() }]);
+    out.push(["exploitations", "demo-" + d.id, { uid: U.uid, demo: true, profilId: "demo_" + d.id, nom: d.nom, secteur: d.sec, categorie: d.cat, details: d.det, effectif: d.eff, surface: d.surf, production: d.prod, province: d.prov, ville: d.ville, quartier: d.q, village: d.vil, lat, lng, exploitant: d.ex, zone: d.zone, climat: d.clim, chrono: d.chr, created: serverTimestamp() }]);
+    if (d.sec === "Élevage") for (let j = 1; j <= 14; j++) out.push(["saisies", "demo-" + d.id + "-n" + j, { uid: U.uid, demo: true, exploId: "demo-" + d.id, date: dpJour(j), morts: (j * 7 + d.i + d.k) % 11 === 0 ? 3 : (j + d.i) % 4 === 0 ? 1 : 0, aliment: Math.round((d.aliment || 40) * (0.85 + (j % 5) / 15)), vaccin: j === 7 ? "Rappel vaccinal" : "", created: serverTimestamp() }]);
+  });
+  DP_LOTS.forEach(([atelier, lot, eff, al], a) => {
+    let reste = eff;
+    for (let j = 44; j >= 0; j--) {
+      const morts = (j + a) % 9 === 0 ? 2 : (j + a) % 5 === 0 ? 1 : 0, vendus = atelier !== "Porcs" && j % 15 === 3 ? 20 : 0, aliment = al + ((j * 3 + a) % 9) - 4;
+      out.push(["carnet", "demo_ca_" + a + "_" + j, { uid: U.uid, demo: true, archive: false, date: dpJour(j), atelier, lot, obs: j % 10 === 0 ? "Contrôle sanitaire" : "", eff: reste, morts, vendus, aliment, eau: Math.round(aliment * 1.9), ...(atelier === "Pondeuses" ? { oeufs: Math.round(reste * (0.72 + (j % 7) / 100)) } : {}), recettes: vendus * 4500 + (atelier === "Pondeuses" ? 42000 : 0), depenses: aliment * 450 }]);
+      reste -= morts + vendus;
+    }
+    out.push(["stock", "demo_st_a" + a, { uid: U.uid, demo: true, genre: "article", nom: "DÉMO Aliment " + atelier, cat: "Aliment", unite: "kg", seuil: 200, lien: atelier, depuis: dpJour(44) }]);
+    [44, 20].forEach((j, n) => out.push(["stock", "demo_st_m" + a + n, { uid: U.uid, demo: true, genre: "mvt", article: "demo_st_a" + a, type: "entree", qte: al * 25, date: dpJour(j), note: "Livraison" }]));
+  });
+  [["Vaccin Newcastle", "Vaccin et médicament", "doses", 500, 2000], ["Semences de maïs", "Semence", "kg", 20, 120]].forEach(([nom, cat, unite, seuil, q], a) => {
+    out.push(["stock", "demo_st_b" + a, { uid: U.uid, demo: true, genre: "article", nom: "DÉMO " + nom, cat, unite, seuil, lien: "", depuis: dpJour(44) }]);
+    [["entree", q, 30], ["sortie", q / 4, 12], ["sortie", q / 5, 3]].forEach(([type, qte, j], n) => out.push(["stock", "demo_st_bm" + a + n, { uid: U.uid, demo: true, genre: "mvt", article: "demo_st_b" + a, type, qte, date: dpJour(j), note: "Démo" }]));
+  });
+  DEMO.slice(0, 12).forEach((d, i) => out.push(["lots", "demo-lot-" + i, { uid: U.uid, exploId: "demo-" + d.id, exploNom: d.nom, produit: d.sec === "Élevage" ? "Volailles et œufs" : d.cat, quantite: 50 + i * 15, unite: "kg", date: dpJour(i * 3), note: "DÉMO", ts: Date.now() - i * 864e5 }]));
+  ["Bonne ponte cette semaine.", "Quel fournisseur d'aliment à Oyem ?", "Récolte de bananes disponible.", "Pensez aux rappels de vaccins.", "Fortes pluies : surveillez le drainage.", "Recherche transporteur pour Libreville."].forEach((t, i) => out.push(["forum", "demo-post-" + i, { uid: U.uid, demo: true, nom: "Démo Neoferme", photo: "", role: ROLE, texte: "[DÉMO] " + t, images: [], hidden: false, likes: [], nc: 0, created: serverTimestamp() }]));
+  return out;
+}
+async function dpLots(liste, fn, titre) {
+  let ko = 0;
+  for (let i = 0; i < liste.length; i += 20) {
+    const m = $("#dmsg"); if (m) m.textContent = titre + " " + i + " / " + liste.length;
+    await Promise.all(liste.slice(i, i + 20).map(x => fn(x).catch(() => ko++)));
+  }
+  return ko;
+}
+const dpOn = A.demoOn, dpOff = A.demoOff;
+A.demoOn = async () => {
+  if (ROLE !== "admin") return;
+  await dpOn();
+  if (!confirm("Ajouter aussi les démos enrichies ?")) return;
+  const ko = await dpLots(dpDocs(), ([c, id, o]) => setDoc(doc(db, c, id), o), "Démos enrichies");
+  await load(); render();
+  const m = $("#dmsg"); if (m) m.textContent = "✅ Démos enrichies créées" + (ko ? " (" + ko + " déjà présentes ou refusées)" : "") + ".";
+};
+A.demoOff = async () => {
+  if (ROLE !== "admin") return;
+  await dpOff();
+  if (!confirm("Supprimer aussi les démos enrichies ?")) return;
+  const garde = EX.splice(0, EX.length), liste = dpDocs(); EX.push(...garde);
+  await dpLots(liste, ([c, id]) => deleteDoc(doc(db, c, id)), "Suppression");
+  await load(); render();
+};

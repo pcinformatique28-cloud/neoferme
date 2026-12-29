@@ -12,6 +12,7 @@ const post = (chemin, corps) => fetch(R + chemin, { method: "POST", headers: { "
 const affiche = t => { etat = t; const e = document.getElementById("nfEtat"); if (e) e.textContent = t; };
 
 addEventListener("nf-ecrit", ev => {
+  if (/demo/.test(ev.detail)) return;
   const c = CHEMINS.find(x => x[1].test(ev.detail));
   if (c) post("/notifier", { type: c[0], id: ev.detail }).catch(() => {});
 });
