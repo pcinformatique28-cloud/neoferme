@@ -1,3 +1,4 @@
+import { onSnapshot as sSnap, query as sQuery, where as sWhere, collection as sCol } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import "./scan.js";
 import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -54,6 +55,7 @@ async function load() {
   await pullForum();
   if (!U) { SA = []; return; }
   try { SA = (await getDocs(collection(db, "saisies"))).docs.map(d => ({ id: d.id, ...d.data() })).filter(s => isStaff() || s.uid === U.uid); } catch (e) { SA = []; }
+  SB = SA; fusion();
 }
 onAuthStateChanged(auth, async u => {
   U = u; ROLE = "eleveur"; UN = ""; UP = ""; UPF = {};
@@ -1065,3 +1067,28 @@ function errAuth(x) { return ({
   "auth/too-many-requests": "Trop d'essais. Réessayez plus tard.",
   "auth/network-request-failed": "Pas de connexion Internet."
 })[x.code] || "Erreur : " + (x.code || x.message); }
+
+/* NF-SYNCHRO : le carnet alimente l'accueil et les alertes */
+var SB = [], CA = [], CB = [], STOPS = [];
+function fusion() {
+  const t = v => String(v || "").trim().toLowerCase(), vus = new Set(), L = [];
+  CA.forEach(x => {
+    const b = CB.find(b => b.exploId && b.etat !== "close" && b.uid === x.uid && b.atelier === x.atelier && t(b.nom) === t(x.lot) && x.date >= b.debut);
+    if (!b) return;
+    L.push({ id: x.id, uid: x.uid, exploId: b.exploId, date: x.date, morts: num(x.morts), aliment: num(x.aliment) });
+    vus.add(b.exploId + "|" + x.date);
+  });
+  SA = [...L, ...SB.filter(s => !vus.has(s.exploId + "|" + s.date))];
+}
+const redessiner = () => { fusion(); if (["home", "fermes", "national", "notif"].includes(view) && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) render(); };
+onAuthStateChanged(auth, async u => {
+  STOPS.forEach(f => f()); STOPS = []; CA = []; CB = [];
+  if (!u) return;
+  let staff = false;
+  try { staff = STAFF.includes((await getDoc(doc(db, "users", u.uid))).data().role); } catch (e) {}
+  const suivre = (nom, poser, tout) => STOPS.push(sSnap(tout ? sCol(db, nom) : sQuery(sCol(db, nom), sWhere("uid", "==", u.uid)),
+    s => { poser(s.docs.map(d => ({ id: d.id, ...d.data() }))); redessiner(); },
+    () => { if (tout) suivre(nom, poser, false); }));
+  suivre("carnet", l => CA = l, staff);
+  suivre("campagnes", l => CB = l, staff);
+});

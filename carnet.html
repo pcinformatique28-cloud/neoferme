@@ -105,6 +105,7 @@ $("saisie").oninput = e => { if (e.target.type === "number") calc(); };
 $("save").onclick = () => {
   if (!U) return info("Connectez-vous d'abord dans Neoferme.");
   const o = lire(); if (!o.date) return info("Choisissez une date.");
+  if (champs(o.atelier).includes("eff") && o.morts + o.vendus > o.eff) return info("Morts + vendus dépassent l'effectif.");
   const id = [U.uid, o.date, o.atelier, o.lot].join("_").replace(/[\/\s]+/g, "-");
   info(navigator.onLine ? "Envoi…" : "Enregistré sur le téléphone, envoi au retour du réseau.");
   setDoc(doc(db, "carnet", id), o).then(() => info("✅ Enregistré et synchronisé."), echec);

@@ -9,6 +9,7 @@ input,select{box-sizing:border-box;width:100%;padding:9px;border:1px solid #ccd;
 <header><a href="./">← Neoferme</a><b>🐣 Bandes</b><a href="carnet.html">📒 Carnet</a></header>
 <section id="msg" class="np" role="status">Chargement…</section>
 <section class="np"><details><summary><b>+ Démarrer une bande ou une campagne</b></summary>
+<label>Exploitation</label><select id="explo"></select>
 <label>Atelier</label><select id="atelier"><option>Poulets de chair</option><option>Pondeuses</option><option>Porcs</option><option>Petit élevage</option><option>Pisciculture</option><option>Cultures</option></select>
 <label>Nom (le même sera choisi au carnet)</label><input id="nom" maxlength="60" placeholder="Ex. Bande 1">
 <div class="g"><div><label>Date de démarrage</label><input id="debut" type="date"></div><div><label id="leff">Effectif de départ</label><input id="eff" type="number" min="0" step="any" inputmode="decimal"></div></div>
@@ -28,7 +29,8 @@ const jour = () => { const d = new Date(); return new Date(d - d.getTimezoneOffs
 const info = t => { $("msg").textContent = t; }, echec = e => info("Refusé : " + e.code);
 const envoi = p => { info(navigator.onLine ? "Envoi…" : "Enregistré sur le téléphone, envoi au retour du réseau."); p.then(() => info("✅ Enregistré."), echec); };
 const meme = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
-let U = null, B = [], C = [];
+let U = null, B = [], C = [], E = [];
+const choix = () => '<option value="">Choisir une exploitation…</option>' + E.filter(e => !e.demo).map(e => `<option value="${esc(e.id)}">${esc(e.nom)}</option>`).join("");
 
 function bilan(b) {
   if (b.etat === "close" && b.bilan) return b.bilan;
@@ -53,18 +55,20 @@ function dessine() {
   if ($("liste").contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
   $("liste").innerHTML = [...B].sort((a, b) => (a.etat === "close") - (b.etat === "close") || b.debut.localeCompare(a.debut)).map(b => `<article data-i="${esc(b.id)}">
   <b>${esc(b.nom)}</b> · ${esc(b.atelier)}<br><small>${b.etat === "close" ? "🔒 Clôturée du " + esc(b.debut) + " au " + esc(b.fin) : "🟢 En cours depuis le " + esc(b.debut)}</small>
+  ${b.exploId ? "" : `<label>Relier à une exploitation</label><select class="lier">${choix()}</select>`}
   <div class="g">${bilan(b).map(x => `<div class="k">${esc(x.l)}<b>${f(x.v)}</b></div>`).join("")}</div>
   <div class="np">${b.etat === "close" ? `<button class="gris" data-a="rouvrir">Rouvrir</button>` : `<details><summary>Clôturer</summary><label>Date de fin</label><input type="date" class="fin" value="${jour()}">${b.atelier === "Cultures" ? "" : '<label>Poids total vendu en kg (facultatif)</label><input type="number" class="poids" min="0" step="any" inputmode="decimal">'}<button data-a="clore">Clôturer et figer le bilan</button></details>`}
   <button data-a="pdf">🖨️ PDF</button> <button data-a="wa">📲 WhatsApp</button> <button class="gris" data-a="sup">Supprimer</button></div></article>`).join("") || "<section>Aucune bande pour le moment.</section>";
 }
 $("debut").value = jour();
+$("liste").onchange = e => { if (e.target.matches(".lier") && e.target.value) envoi(updateDoc(doc(db, "campagnes", e.target.closest("article").dataset.i), { exploId: e.target.value })); };
 $("atelier").onchange = () => { $("leff").textContent = $("atelier").value === "Cultures" ? "Surface (ha)" : "Effectif de départ"; };
 $("creer").onclick = () => {
   if (!U) return info("Connectez-vous d'abord dans Neoferme.");
   const nom = $("nom").value.trim(), atelier = $("atelier").value, debut = $("debut").value, effectif = n($("eff").value);
-  if (!nom || !debut || !(effectif > 0)) return info("Nom, date et effectif (ou surface) sont requis.");
+  if (!$("explo").value || !nom || !debut || !(effectif > 0)) return info("Exploitation, nom, date et effectif (ou surface) sont requis.");
   if (B.some(b => b.etat !== "close" && b.atelier === atelier && meme(b.nom, nom))) return info("Une bande de ce nom est déjà en cours.");
-  envoi(setDoc(doc(collection(db, "campagnes")), { uid: U.uid, nom, atelier, debut, effectif, cout: n($("cout").value), etat: "cours" }));
+  envoi(setDoc(doc(collection(db, "campagnes")), { uid: U.uid, exploId: $("explo").value, nom, atelier, debut, effectif, cout: n($("cout").value), etat: "cours" }));
   $("nom").value = $("eff").value = $("cout").value = "";
 };
 $("liste").onclick = e => {
@@ -86,6 +90,6 @@ onAuthStateChanged(getAuth(app), u => {
   if (!u) return info("Connectez-vous dans Neoferme, puis revenez ici.");
   U = u; info("Connecté : " + u.email);
   const suivre = (nom, poser) => onSnapshot(query(collection(db, nom), where("uid", "==", u.uid)), s => { poser(s.docs.map(d => ({ id: d.id, ...d.data() }))); dessine(); }, echec);
-  suivre("campagnes", l => B = l); suivre("carnet", l => C = l);
+  suivre("exploitations", l => { E = l; $("explo").innerHTML = choix(); }); suivre("campagnes", l => B = l); suivre("carnet", l => C = l);
 });
 </script></body></html>
