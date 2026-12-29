@@ -168,3 +168,65 @@ header>button{width:34px!important}header>#usr{width:40px!important}header>a{mar
   new MutationObserver(tuile).observe(document.body, { childList: true, subtree: true });
   tuile();
 })();
+
+/* NF-CHERCHE : recherche instantanee sur l'accueil, les listes et les tableaux */
+(() => {
+  const net = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const PAGES = [["🌾 Exploitations", "ferme elevage agriculture", "fermes"], ["✍️ Saisie", "perte mortalite vaccin intrant", "saisie"], ["📒 Carnet", "journal observation parcelle", "carnet.html"], ["📦 Stock", "aliment produit entree sortie", "stock.html"], ["🐣 Bandes", "campagne lot poussin bilan", "bandes.html"], ["👥 Équipe", "pointage presence tache", "equipe.html"], ["🧾 Devis et reçus", "vente facture client", "ventes.html"], ["📁 Documents", "photo papier facture", "documents.html"], ["📊 Rapports", "semaine technicien", "rapports.html"], ["💬 Messages", "contact discussion", "messages.html"], ["🗣️ Forum", "question astuce", "forum"], ["🤝 Réseau", "membre voisin", "reseau"], ["🔎 Traçabilité", "qr code lot scanner", "trace"], ["📈 National", "statistique province carte", "national"], ["❓ Aide", "guide comment", "how"]];
+  const champ = (ex) => { const i = document.createElement("input"); i.type = "search"; i.className = "nf-rech"; i.placeholder = "🔍 Rechercher… Ex. : " + ex; i.setAttribute("aria-label", "Rechercher"); return i; };
+  const filtrer = g => {
+    const mots = net(g.i.value).split(/\s+/).filter(Boolean);
+    let n = 0;
+    g.lignes.forEach(l => { const ok = mots.every(m => net(l.textContent).includes(m)); l.classList.toggle("nf-non", !ok); if (ok) n++; });
+    const t = mots.length ? (n ? n + " résultat(s)" : "Aucun résultat") : "";
+    if (g.info.textContent !== t) g.info.textContent = t;
+  };
+  const listes = () => {
+    const groupes = new Map();
+    document.querySelectorAll(".row, article, table tr").forEach(l => {
+      if (l.closest("#drawer, #rs, .nfg") || l.querySelector("th") || l.classList.contains("tot")) return;
+      const p = l.closest("table") || l.parentElement;
+      if (!groupes.has(p)) groupes.set(p, []);
+      groupes.get(p).push(l);
+    });
+    groupes.forEach((lignes, p) => {
+      let g = p._nf;
+      if (!g || !g.i.isConnected) {
+        if (lignes.length < 2) return;
+        const i = champ("nom, date, lieu"), info = document.createElement("small");
+        info.className = "nf-info";
+        g = p._nf = { i, info };
+        i.oninput = () => filtrer(g);
+        const repere = p.tagName === "TABLE" ? p : lignes[0];
+        repere.before(i, info);
+      }
+      g.lignes = lignes;
+      filtrer(g);
+    });
+  };
+  const accueil = () => {
+    const main = document.getElementById("main"), s = main && main.querySelector(".srch");
+    if (!s) return;
+    if (main.firstElementChild !== s) main.prepend(s);
+    const rs = document.getElementById("rs");
+    if (rs && s.nextElementSibling !== rs) s.after(rs);
+    if (s.querySelector(".nf-tete")) return;
+    s.insertAdjacentHTML("afterbegin", '<h3 class="nf-tete">🔍 Que cherchez-vous ?</h3>');
+    const sug = document.createElement("div"), fq = document.getElementById("fq");
+    sug.className = "nf-sug"; s.append(sug);
+    fq.addEventListener("input", () => {
+      const q = net(fq.value.trim());
+      sug.replaceChildren(...(q.length < 2 ? [] : PAGES.filter(p => net(p[0] + " " + p[1]).includes(q))).map(p => {
+        const b = document.createElement("button"); b.textContent = p[0];
+        b.onclick = () => p[2].endsWith(".html") ? location.assign(p[2]) : window.A.go(p[2]);
+        return b;
+      }));
+    });
+  };
+  const st = document.createElement("style");
+  st.textContent = ".nf-rech{display:block;width:100%;box-sizing:border-box;margin:8px 0 2px;padding:12px;font-size:16px;border:2px solid #15803d;border-radius:12px;background:#fff;color:#14213d}.nf-info{display:block;font-weight:700;margin-bottom:4px}.nf-non{display:none!important}.nf-tete{margin:8px 12px;padding:10px;text-align:center;background:#0b1f4d;color:#fff;border-radius:12px}.nf-sug{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:6px 10px}.nf-sug button{border:0;border-radius:18px;padding:10px 14px;background:#15803d;color:#fff;font-weight:700}";
+  document.head.append(st);
+  const tout = () => { accueil(); listes(); };
+  new MutationObserver(tout).observe(document.body, { childList: true, subtree: true });
+  tout();
+})();
