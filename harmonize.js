@@ -345,3 +345,31 @@ header>button{width:34px!important}header>#usr{width:40px!important}header>a{mar
   document.addEventListener("input", () => setTimeout(tout, 100));
   tout();
 })();
+
+/* NF-CLOCHE : reglages des sons et alertes depuis la cloche */
+(() => {
+  const ouvrir = () => {
+    const b = document.getElementById("nprBtn");
+    if (b) b.click(); else alert("Réglages indisponibles sur cet écran. Rechargez l'application.");
+  };
+  const poser = () => {
+    const m = document.getElementById("main");
+    const h = m && [...m.querySelectorAll("h3")].find(x => /🔔\s*Notifications/.test(x.textContent));
+    if (h && !m.querySelector(".nf-reglages")) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "b n nf-reglages"; b.textContent = "⚙️ Sons, sonneries et interrupteurs";
+      b.onclick = ouvrir; h.after(b);
+    }
+    const titre = [...document.querySelectorAll("h2, h3, h4, b, strong")].find(x => /Notifications\s*—\s*Neoferme/.test(x.textContent) && !m?.contains(x));
+    if (titre) {
+      let p = titre.parentElement;
+      while (p && p !== document.body && !p.querySelector('input[type="checkbox"]')) p = p.parentElement;
+      if (p && p !== document.body) p.classList.add("nf-inter");
+    }
+  };
+  const st = document.createElement("style");
+  st.textContent = '.nf-inter input[type="checkbox"]{appearance:none;-webkit-appearance:none;width:52px!important;height:30px!important;flex:none;border-radius:15px;background:#c3c9d4 radial-gradient(circle at 15px 15px,#fff 11px,transparent 12px);border:0;cursor:pointer}.nf-inter input[type="checkbox"]:checked{background:#15803d radial-gradient(circle at 37px 15px,#fff 11px,transparent 12px)}.nf-ici{width:calc(100% - 20px)!important;margin:8px 10px!important}';
+  document.head.append(st);
+  new MutationObserver(poser).observe(document.body, { childList: true, subtree: true });
+  poser();
+})();
