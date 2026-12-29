@@ -1,0 +1,114 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Devis et reçus · Neoferme</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0b1f4d">
+<style>
+body{margin:0;font:15px system-ui,sans-serif;background:#f3f5f9;color:#14213d}header{background:#0b1f4d;color:#fff;padding:12px}header a{color:#fff;text-decoration:none;margin-right:12px}
+section,article{background:#fff;margin:10px;padding:12px;border-radius:12px}label{display:block;font-size:13px;font-weight:700;margin-top:8px}
+input,select{box-sizing:border-box;width:100%;padding:9px;border:1px solid #c5cbd8;border-radius:8px;font:inherit}
+.l{display:grid;grid-template-columns:3fr 1fr 2fr;gap:6px;margin-top:6px}#total{font-size:20px;text-align:right;margin:10px 0 0}
+button{padding:11px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-weight:700;margin-top:8px}.gris{background:#64748b}
+article{border-left:6px solid #0f766e}article.devis{border-color:#d97706}
+</style></head><body>
+<header><a href="./">← Neoferme</a><b>🧾 Devis et reçus</b></header>
+<section id="msg" role="status">Chargement…</section>
+<section>
+<label>Document</label><select id="type"><option value="devis">Devis</option><option value="recu">Reçu de vente</option></select>
+<label>Votre exploitation</label><input id="ferme" maxlength="60">
+<label>Votre téléphone</label><input id="ftel" type="tel" maxlength="30">
+<label>Client</label><input id="client" maxlength="60">
+<label>Téléphone du client</label><input id="ctel" type="tel" maxlength="30">
+<label>Date</label><input id="date" type="date">
+<label>Désignation, quantité, prix unitaire (FCFA)</label><div id="lignes"></div>
+<button class="gris" id="plus">+ Ajouter une ligne</button>
+<p id="total"></p>
+<label>Note (délai, paiement…)</label><input id="note" maxlength="200">
+<button id="creer">Enregistrer</button></section>
+<div id="liste"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script type="module">
+import { firebaseConfig } from "./firebase-config.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, deleteDoc, query, where, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app = initializeApp(firebaseConfig);
+const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+const $ = i => document.getElementById(i), n = v => Number(v) || 0;
+const f = v => Math.round(v).toLocaleString("fr-FR").replace(/\s/g, " ");
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const jour = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const info = t => { $("msg").textContent = t; }, echec = e => info("Refusé : " + e.code);
+const envoi = p => { info(navigator.onLine ? "Envoi…" : "Enregistré sur le téléphone, envoi au retour du réseau."); p.then(() => info("✅ Enregistré."), echec); };
+const titre = v => v.type === "devis" ? "Devis" : "Reçu de vente";
+let U = null, V = [];
+
+const ligne = () => $("lignes").insertAdjacentHTML("beforeend", '<div class="l"><input class="d" maxlength="60" aria-label="Désignation"><input class="q" type="number" min="0" step="any" inputmode="decimal" aria-label="Quantité"><input class="p" type="number" min="0" inputmode="numeric" aria-label="Prix unitaire"></div>');
+const saisies = () => [...document.querySelectorAll(".l")].map(x => ({ d: x.querySelector(".d").value.trim(), q: n(x.querySelector(".q").value), p: n(x.querySelector(".p").value) })).filter(x => x.d && x.q > 0);
+const somme = L => L.reduce((t, x) => t + x.q * x.p, 0);
+const total = () => { $("total").textContent = "Total : " + f(somme(saisies())) + " FCFA"; };
+
+function pdf(v) {
+  const d = new window.jspdf.jsPDF();
+  const t = s => String(s ?? "").replace(/’/g, "'").replace(/œ/g, "oe").replace(/Œ/g, "OE").replace(/[^\x20-\xff]/g, "");
+  let y = 20;
+  const ecrire = (s, x, o) => d.text(t(s), x, y, o);
+  const saut = h => { y += h; if (y > 275) { d.addPage(); y = 20; } };
+  d.setFontSize(18); ecrire(v.ferme || "Exploitation", 15); saut(7);
+  d.setFontSize(11); if (v.ftel) { ecrire("Tél. " + v.ftel, 15); saut(12); } else saut(6);
+  d.setFontSize(15); ecrire(titre(v) + " n° " + v.numero, 15); saut(7);
+  d.setFontSize(11); ecrire("Date : " + v.date.split("-").reverse().join("/"), 15); saut(6);
+  ecrire("Client : " + v.client + (v.ctel ? " (" + v.ctel + ")" : ""), 15); saut(12);
+  d.setFont(undefined, "bold"); ecrire("Désignation", 15); ecrire("Qté", 120, { align: "right" }); ecrire("Prix unit.", 155, { align: "right" }); ecrire("Montant", 195, { align: "right" });
+  d.setFont(undefined, "normal"); saut(2); d.line(15, y, 195, y); saut(6);
+  for (const x of v.lignes) {
+    const texte = d.splitTextToSize(t(x.d), 85);
+    d.text(texte, 15, y); ecrire(String(x.q).replace(".", ","), 120, { align: "right" }); ecrire(f(x.p), 155, { align: "right" }); ecrire(f(x.q * x.p), 195, { align: "right" });
+    saut(6 * texte.length);
+  }
+  d.line(15, y, 195, y); saut(8);
+  d.setFontSize(14); ecrire("Total : " + f(v.total) + " FCFA", 195, { align: "right" }); saut(12);
+  d.setFontSize(11); if (v.note) { d.text(d.splitTextToSize(t(v.note), 180), 15, y); saut(14); }
+  ecrire(v.type === "devis" ? "Bon pour accord (signature) :" : "Signature du vendeur :", 15);
+  return d;
+}
+async function partager(v) {
+  if (!window.jspdf) return info("PDF indisponible : ouvrez cette page une fois avec le réseau.");
+  const d = pdf(v), nom = v.numero + ".pdf", fichier = new File([d.output("blob")], nom, { type: "application/pdf" });
+  if (navigator.canShare?.({ files: [fichier] })) {
+    try { await navigator.share({ files: [fichier], title: titre(v) + " " + v.numero }); return; }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  d.save(nom); info("PDF enregistré dans Téléchargements.");
+}
+const numero = type => (type === "devis" ? "D-" : "R-") + jour().replace(/-/g, "") + "-" + new Date().toTimeString().slice(0, 8).replace(/:/g, "");
+function dessine() {
+  $("liste").innerHTML = [...V].sort((a, b) => b.cree - a.cree).map(v => `<article class="${esc(v.type)}" data-i="${esc(v.id)}">
+  <b>${titre(v)} · ${esc(v.client)}</b><br><small>${esc(v.numero)} du ${esc(v.date)}</small><br><b>${f(v.total)} FCFA</b><br>
+  <button data-a="pdf">📄 Partager le PDF</button> ${v.type === "devis" ? '<button data-a="recu">Créer le reçu</button>' : ""} <button class="gris" data-a="sup">Supprimer</button></article>`).join("") || "<section>Aucun devis ni reçu pour le moment.</section>";
+}
+
+for (const k of ["ferme", "ftel"]) {
+  try { $(k).value = localStorage.getItem("nf-" + k) || ""; } catch {}
+  $(k).onchange = () => { try { localStorage.setItem("nf-" + k, $(k).value); } catch {} };
+}
+$("date").value = jour(); ligne(); total();
+$("plus").onclick = ligne;
+$("lignes").oninput = total;
+const ajouter = v => envoi(setDoc(doc(collection(db, "ventes")), v));
+$("creer").onclick = () => {
+  if (!U) return info("Connectez-vous d'abord dans Neoferme.");
+  const L = saisies(), type = $("type").value, client = $("client").value.trim(), date = $("date").value;
+  if (!client || !date || !L.length) return info("Indiquez le client, la date et au moins une ligne avec désignation et quantité.");
+  ajouter({ uid: U.uid, type, numero: numero(type), date, client, ctel: $("ctel").value.trim(), ferme: $("ferme").value.trim(), ftel: $("ftel").value.trim(), lignes: L, total: somme(L), note: $("note").value.trim(), cree: Date.now() });
+  $("client").value = $("ctel").value = $("note").value = ""; $("lignes").innerHTML = ""; ligne(); total();
+};
+$("liste").onclick = e => {
+  const bt = e.target.closest("button"); if (!bt) return;
+  const v = V.find(x => x.id === bt.closest("article").dataset.i), a = bt.dataset.a;
+  if (a === "pdf") partager(v);
+  if (a === "recu" && confirm("Créer un reçu à partir de ce devis ?")) { const { id, ...reste } = v; ajouter({ ...reste, type: "recu", numero: numero("recu"), date: jour(), cree: Date.now() }); }
+  if (a === "sup" && confirm("Supprimer " + v.numero + " ?")) envoi(deleteDoc(doc(db, "ventes", v.id)));
+};
+onAuthStateChanged(getAuth(app), u => {
+  if (!u) return info("Connectez-vous dans Neoferme, puis revenez ici.");
+  U = u; info("Connecté : " + u.email);
+  onSnapshot(query(collection(db, "ventes"), where("uid", "==", u.uid)), s => { V = s.docs.map(d => ({ id: d.id, ...d.data() })); dessine(); }, echec);
+});
+</script></body></html>
