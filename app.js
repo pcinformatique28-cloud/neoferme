@@ -1116,7 +1116,6 @@ const DP_LOTS = [["Poulets de chair", "DÉMO Bande 1", 800, 40], ["Pondeuses", "
 function dpDocs() {
   const out = [];
   DP.forEach(d => {
-    if (EX.some(e => e.id === "demo-" + d.id)) return;
     const v = PROVINCES[d.prov].villes[d.ville], lat = +(v.lat + ((d.i * 13 + d.k * 7) % 21 - 10) * .006).toFixed(5), lng = +(v.lng + ((d.i * 11 + d.k * 3) % 21 - 10) * .006).toFixed(5);
     out.push(["profils", "demo_" + d.id, { demo: true, uid: "demo_" + d.id, nom: d.ex.prenom + " " + d.ex.nom, photo: "", profil: d.ex.profil, prov: d.ex.rprov, ville: d.ex.rville, bio: d.ex.bio, photos: [], updated: serverTimestamp() }]);
     out.push(["exploitations", "demo-" + d.id, { uid: U.uid, demo: true, profilId: "demo_" + d.id, nom: d.nom, secteur: d.sec, categorie: d.cat, details: d.det, effectif: d.eff, surface: d.surf, production: d.prod, province: d.prov, ville: d.ville, quartier: d.q, village: d.vil, lat, lng, exploitant: d.ex, zone: d.zone, climat: d.clim, chrono: d.chr, created: serverTimestamp() }]);
@@ -1148,20 +1147,21 @@ async function dpLots(liste, fn, titre) {
   }
   return ko;
 }
+DEMO.push(...DP);
 const dpOn = A.demoOn, dpOff = A.demoOff;
+const dpPlus = () => dpDocs().filter(([c]) => c !== "profils" && c !== "exploitations");
 A.demoOn = async () => {
   if (ROLE !== "admin") return;
   await dpOn();
-  if (!confirm("Ajouter aussi les démos enrichies ?")) return;
-  const ko = await dpLots(dpDocs(), ([c, id, o]) => setDoc(doc(db, c, id), o), "Démos enrichies");
+  if (DEMO.some(d => !EX.some(e => e.id === "demo-" + d.id))) return;
+  const ko = await dpLots(dpPlus(), ([c, id, o]) => setDoc(doc(db, c, id), o), "Compléments");
   await load(); render();
-  const m = $("#dmsg"); if (m) m.textContent = "✅ Démos enrichies créées" + (ko ? " (" + ko + " déjà présentes ou refusées)" : "") + ".";
+  const m = $("#dmsg"); if (m) m.textContent = "✅ " + DEMO.length + " démos prêtes" + (ko ? " (" + ko + " écritures refusées)" : "") + ".";
 };
 A.demoOff = async () => {
   if (ROLE !== "admin") return;
   await dpOff();
-  if (!confirm("Supprimer aussi les démos enrichies ?")) return;
-  const garde = EX.splice(0, EX.length), liste = dpDocs(); EX.push(...garde);
-  await dpLots(liste, ([c, id]) => deleteDoc(doc(db, c, id)), "Suppression");
+  const m = $("#dmsg"); if (!m || !m.textContent.startsWith("🗑️")) return;
+  await dpLots(dpPlus(), ([c, id]) => deleteDoc(doc(db, c, id)), "Suppression");
   await load(); render();
 };
