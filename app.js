@@ -4,6 +4,7 @@ import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, getFirestore, doc, collection, serverTimestamp, updateDoc, arrayUnion, arrayRemove, query, orderBy, limit, increment, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { PROVINCES } from "./gabon.js";
+import { deBande, somme, bilanEffectif } from "./calculs.js";
 import { getDoc, setDoc, addDoc, getDocs, deleteDoc, initStatus } from "./offline.js";
 
 // ---- config Firebase : réutilise firebase-config.js existant ----
@@ -45,7 +46,16 @@ const fld = ([k, l, t]) => Array.isArray(t)
   ? `<label>${l}<select class="d" data-k="${k}">${t.map(o => `<option>${o}</option>`).join("")}</select></label>`
   : `<label>${l}<input class="d" data-k="${k}" type="${t || "text"}"></label>`;
 const num = v => +v || 0;
-const mort = e => { const m = SA.filter(s => s.exploId === e.id).reduce((a, s) => a + num(s.morts), 0); return e.effectif ? m / e.effectif * 100 : 0; };
+const ouvertes = e => (CB || []).filter(b => b.exploId === e.id && b.etat !== "close" && b.atelier !== "Cultures");
+const mort = e => {
+  const B = ouvertes(e), total = B.length ? somme(B, "effectif") : num(e.effectif);
+  const L = SA.filter(s => s.exploId === e.id && (!B.length || B.some(b => b.id === s.bandeId)));
+  return total ? somme(L, "morts") / total * 100 : 0;
+};
+const restant = e => {
+  const B = ouvertes(e);
+  return B.length ? B.reduce((a, b) => a + bilanEffectif(b, SA.filter(s => s.bandeId === b.id)).reste, 0) : num(e.effectif);
+};
 const status = e => mort(e) > 5 ? "#d9534f" : "#2e9d5b";
 const isStaff = () => STAFF.includes(ROLE);
 
@@ -54,7 +64,7 @@ async function load() {
   try { EX = (await getDocs(collection(db, "exploitations"))).docs.map(d => ({ id: d.id, ...d.data() })); } catch (e) { EX = []; }
   await pullForum();
   if (!U) { SA = []; return; }
-  try { SA = (await getDocs(collection(db, "saisies"))).docs.map(d => ({ id: d.id, ...d.data() })).filter(s => isStaff() || s.uid === U.uid); } catch (e) { SA = []; }
+  try { SA = (await getDocs(isStaff() ? collection(db, "saisies") : query(collection(db, "saisies"), sWhere("uid", "==", U.uid)))).docs.map(d => ({ id: d.id, ...d.data() })).filter(s => isStaff() || s.uid === U.uid); } catch (e) { SA = []; }
   SB = SA; fusion();
 }
 onAuthStateChanged(auth, async u => {
@@ -804,7 +814,7 @@ Object.assign(SEC["Agriculture"], {
     }
     const mine = isStaff() ? fl0 : fl0.filter(e => e.uid === U.uid), mA = mine.filter(e => e.secteur === "Agriculture"), mE = mine.filter(e => e.secteur === "Élevage");
     const mm = mE.length ? (mE.reduce((a, e) => a + mort(e), 0) / mE.length).toFixed(1) : "0.0", ha = sm(mA, "surface"), kg = sm(mA, "production");
-    return tl("🌾", mA.length, isStaff() ? "Exploitations agricoles" : "Mes exploitations agricoles", "A.fsec('Agriculture')") + tl("🐔", mE.length, isStaff() ? "Fermes d'élevage" : "Mes fermes d'élevage", "A.fsec('Élevage')") + tl("🐄", fr(sm(mE, "effectif")), "Effectif animal total", "A.go('fermes')") + tl("📉", mm + " %", "Mortalité moyenne (élevage)", "A.go('national')") + tl("🌱", fr(ha), "Surface cultivée (ha)", "A.go('fermes')") + tl("📦", fr(kg / 1000), "Production agricole (t/an)", "A.go('national')") + tl("⚖️", ha ? fr(kg / 1000 / ha) : "0", "Rendement moyen (t/ha)", "A.go('national')")
+    return tl("🌾", mA.length, isStaff() ? "Exploitations agricoles" : "Mes exploitations agricoles", "A.fsec('Agriculture')") + tl("🐔", mE.length, isStaff() ? "Fermes d'élevage" : "Mes fermes d'élevage", "A.fsec('Élevage')") + tl("🐄", fr(mE.reduce((a, e) => a + restant(e), 0)), "Effectif animal total", "A.go('fermes')") + tl("📉", mm + " %", "Mortalité moyenne (élevage)", "A.go('national')") + tl("🌱", fr(ha), "Surface cultivée (ha)", "A.go('fermes')") + tl("📦", fr(kg / 1000), "Production agricole (t/an)", "A.go('national')") + tl("⚖️", ha ? fr(kg / 1000 / ha) : "0", "Rendement moyen (t/ha)", "A.go('national')")
       + tl("🚨", mine.filter(e => mort(e) > 5).length, "Alertes actives", "A.go('notif')") + tl("✍️", SA.length, "Saisies", "A.go('saisie')") + tl("➕", "+", "Ajouter une exploitation", "A.go('nouveau')");
   };
   const r0 = render;
@@ -1073,10 +1083,11 @@ var SB = [], CA = [], CB = [], STOPS = [];
 function fusion() {
   const t = v => String(v || "").trim().toLowerCase(), vus = new Set(), L = [];
   CA.forEach(x => {
-    const b = CB.find(b => b.exploId && b.etat !== "close" && b.uid === x.uid && b.atelier === x.atelier && t(b.nom) === t(x.lot) && x.date >= b.debut);
-    if (!b) return;
-    L.push({ id: x.id, uid: x.uid, exploId: b.exploId, date: x.date, morts: num(x.morts), aliment: num(x.aliment) });
-    vus.add(b.exploId + "|" + x.date);
+    const b = CB.find(b => b.id === x.bandeId) || CB.find(b => b.uid === x.uid && deBande([x], b, CB).length);
+    const exploId = b?.exploId || x.exploId;
+    if (!exploId) return;
+    L.push({ id: x.id, uid: x.uid, exploId, bandeId: b?.id, date: x.date, morts: num(x.morts), vendus: num(x.vendus), aliment: num(x.aliment) });
+    vus.add(exploId + "|" + x.date);
   });
   SA = [...L, ...SB.filter(s => !vus.has(s.exploId + "|" + s.date))];
 }

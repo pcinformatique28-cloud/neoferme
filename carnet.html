@@ -22,6 +22,7 @@ input,select,textarea{box-sizing:border-box;width:100%;padding:9px;border:1px so
 <div class="g np" style="margin-top:10px"><button id="pdf">🖨️ Imprimer / PDF</button><button id="csv">⬇️ Excel (CSV)</button><button id="wa">📲 WhatsApp</button></div></section>
 <script type="module">
 import * as C from "./firebase-config.js";
+import { deBande, bilanEffectif, trouverBande, somme } from "./calculs.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, deleteDoc, query, where, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -34,17 +35,25 @@ const n = v => Number(v) || 0, f = v => (Math.round(v * 100) / 100).toLocaleStri
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const jour = d => d.toISOString().slice(0, 10);
 const today = () => { const d = new Date(); return jour(new Date(d - d.getTimezoneOffset() * 60000)); };
-let U = null, D = [], vue = [];
+let U = null, D = [], B = [], vue = [];
 
 function form() {
   $("champs").innerHTML = champs($("atelier").value).map(k => `<div><label>${F[k]}</label><input type="number" min="0" step="any" inputmode="decimal" id="f_${k}"></div>`).join("");
   charger();
 }
+function contexte() {
+  const d = $("date").value, b = trouverBande(B, $("atelier").value, $("lot").value, d);
+  const L = b ? deBande(D, b, B) : [];
+  return { b, L, e: L.find(x => x.date === d) };
+}
 function charger() {
-  const a = $("atelier").value, l = $("lot").value.trim(), d = $("date").value;
-  const meme = D.filter(x => x.atelier === a && x.lot === l).sort((p, q) => p.date.localeCompare(q.date));
-  const e = meme.find(x => x.date === d), av = meme.filter(x => x.date < d).pop();
-  champs(a).forEach(k => $("f_" + k).value = e ? e[k] || "" : k === "eff" && av ? Math.max(0, n(av.eff) - n(av.morts) - n(av.vendus)) : k === "surface" && av ? av.surface || "" : "");
+  const { b, L, e } = contexte(), d = $("date").value;
+  champs($("atelier").value).forEach(k => {
+    const i = $("f_" + k);
+    i.value = e ? e[k] || "" : "";
+    if (k === "eff") { i.readOnly = true; i.value = b ? bilanEffectif(b, L.filter(x => x.date < d)).reste : ""; }
+    if (k === "surface" && !e && b) i.value = b.effectif;
+  });
   $("obs").value = e ? e.obs || "" : "";
   calc();
 }
@@ -70,10 +79,10 @@ function bornes() {
   d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); const a = jour(d); d.setUTCDate(d.getUTCDate() + 6); return [a, jour(d)];
 }
 function totaux() {
-  const s = k => vue.reduce((t, x) => t + n(x[k]), 0), lots = {};
-  [...vue].reverse().forEach(x => { if (x.eff) { const k = x.atelier + "|" + x.lot; lots[k] ||= { debut: n(x.eff) }; lots[k].reste = x.eff - n(x.morts) - n(x.vendus); } });
-  const L = Object.values(lots), debut = L.reduce((t, x) => t + x.debut, 0), t = [["Saisies", vue.length]];
-  if (debut) t.push(["Effectif restant", L.reduce((a, x) => a + x.reste, 0)], ["Morts", s("morts")], ["Mortalité %", s("morts") / debut * 100], ["Vendus", s("vendus")], ["Aliment kg", s("aliment")], ["Eau L", s("eau")]);
+  const s = k => somme(vue, k), fin = bornes()[1];
+  const L = B.filter(b => b.atelier !== "Cultures").map(b => ({ b, v: deBande(vue, b, B) })).filter(x => x.v.length);
+  const debut = L.reduce((t, x) => t + n(x.b.effectif), 0), t = [["Saisies", vue.length]];
+  if (debut) t.push(["Effectif restant", L.reduce((a, x) => a + bilanEffectif(x.b, deBande(D, x.b, B).filter(e => e.date <= fin)).reste, 0)], ["Morts", s("morts")], ["Mortalité %", L.reduce((a, x) => a + somme(x.v, "morts"), 0) / debut * 100], ["Vendus", s("vendus")], ["Aliment kg", s("aliment")], ["Eau L", s("eau")]);
   if (s("oeufs")) t.push(["Œufs", s("oeufs")]);
   if (s("recolte")) t.push(["Récolte kg", s("recolte")]);
   t.push(["Recettes", s("recettes")], ["Dépenses", s("depenses")], ["Bénéfice", s("recettes") - s("depenses")]);
@@ -105,8 +114,16 @@ $("saisie").oninput = e => { if (e.target.type === "number") calc(); };
 $("save").onclick = () => {
   if (!U) return info("Connectez-vous d'abord dans Neoferme.");
   const o = lire(); if (!o.date) return info("Choisissez une date.");
-  if (champs(o.atelier).includes("eff") && o.morts + o.vendus > o.eff) return info("Morts + vendus dépassent l'effectif.");
-  const id = [U.uid, o.date, o.atelier, o.lot].join("_").replace(/[\/\s]+/g, "-");
+  const { b, L, e } = contexte();
+  if (!b) return info("Aucune bande de ce nom à cette date : créez-la dans la page Bandes.");
+  if (b.etat === "close") return info("Bande clôturée : rouvrez-la pour modifier.");
+  if (!b.exploId) return info("Reliez d'abord cette bande à une exploitation (page Bandes).");
+  if (champs(o.atelier).includes("eff")) {
+    const { reste } = bilanEffectif(b, L.filter(x => x !== e));
+    if (o.morts + o.vendus > reste) return info("Morts + vendus dépassent les " + reste + " restants.");
+  }
+  Object.assign(o, { bandeId: b.id, exploId: b.exploId, lot: b.nom, archive: e?.archive || false });
+  const id = e ? e.id : [U.uid, o.date, b.id].join("_");
   info(navigator.onLine ? "Envoi…" : "Enregistré sur le téléphone, envoi au retour du réseau.");
   setDoc(doc(db, "carnet", id), o).then(() => info("✅ Enregistré et synchronisé."), echec);
 };
@@ -129,7 +146,7 @@ form(); dessine();
 onAuthStateChanged(getAuth(app), u => {
   if (!u) return info("Connectez-vous dans Neoferme, puis revenez ici.");
   U = u; info("Connecté : " + u.email);
-  onSnapshot(query(collection(db, "campagnes"), where("uid", "==", u.uid)), s => { $("lots").innerHTML = s.docs.map(d => d.data()).filter(b => b.etat !== "close").map(b => `<option value="${esc(b.nom)}">${esc(b.atelier)}</option>`).join(""); });
+  onSnapshot(query(collection(db, "campagnes"), where("uid", "==", u.uid)), s => { const premier = !B.length; B = s.docs.map(d => ({ id: d.id, ...d.data() })); $("lots").innerHTML = B.filter(b => b.etat !== "close").map(b => `<option value="${esc(b.nom)}">${esc(b.atelier)}</option>`).join(""); if (premier) charger(); dessine(); }, echec);
   onSnapshot(query(collection(db, "carnet"), where("uid", "==", u.uid)), s => { const premier = !D.length; D = s.docs.map(d => ({ id: d.id, ...d.data() })); if (premier) charger(); dessine(); }, echec);
 });
 </script></body></html>

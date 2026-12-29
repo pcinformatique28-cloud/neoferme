@@ -18,6 +18,7 @@ input,select{box-sizing:border-box;width:100%;padding:9px;border:1px solid #ccd;
 <div id="liste"></div>
 <script type="module">
 import { firebaseConfig } from "./firebase-config.js";
+import { deBande, bilanEffectif, trouverBande, somme } from "./calculs.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, deleteDoc, query, where, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -34,8 +35,8 @@ const choix = () => '<option value="">Choisir une exploitation…</option>' + E.
 
 function bilan(b) {
   if (b.etat === "close" && b.bilan) return b.bilan;
-  const fin = b.fin || jour(), L = C.filter(x => x.atelier === b.atelier && meme(x.lot, b.nom) && x.date >= b.debut && x.date <= fin);
-  const s = k => L.reduce((t, x) => t + n(x[k]), 0);
+  const fin = b.fin || jour(), L = deBande(C, b, B).filter(x => x.date <= fin);
+  const s = k => somme(L, k);
   const r = [["Durée (jours)", Math.round((Date.parse(fin) - Date.parse(b.debut)) / 86400000) + 1], ["Saisies au carnet", L.length]];
   if (b.atelier === "Cultures") {
     r.push(["Surface (ha)", b.effectif], ["Récolte (kg)", s("recolte")]);
