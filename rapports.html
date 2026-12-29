@@ -1,0 +1,93 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rapports · Neoferme</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0b1f4d">
+<style>
+body{margin:0;font:15px system-ui,sans-serif;background:#f3f5f9;color:#14213d}header{background:#0b1f4d;color:#fff;padding:12px}header a{color:#fff;text-decoration:none;margin-right:12px}
+section,article{background:#fff;margin:10px;padding:12px;border-radius:12px}label{display:block;font-size:13px;font-weight:700;margin-top:8px}
+input,textarea,select{box-sizing:border-box;width:100%;padding:9px;border:1px solid #c5cbd8;border-radius:8px;font:inherit}
+button{padding:11px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-weight:700;margin-top:8px}.gris{background:#64748b}
+article{border-left:6px solid #0f766e}table{width:100%;border-collapse:collapse;margin-top:6px}td{border-bottom:1px solid #e2e6ee;padding:4px 0}td+td{text-align:right}p{white-space:pre-wrap}
+</style></head><body>
+<header><a href="./">← Neoferme</a><b>📊 Rapports hebdo</b></header>
+<section id="msg" role="status">Chargement…</section>
+<section>
+<label>Semaine se terminant le</label><input id="fin" type="date">
+<div id="apercu"></div>
+<label>Votre nom ou exploitation</label><input id="nom" maxlength="60">
+<label>Votre téléphone</label><input id="tel" type="tel" maxlength="30">
+<label>Observations et questions au technicien</label><textarea id="obs" rows="3" maxlength="1000"></textarea>
+<button id="envoyer">Envoyer au technicien</button></section>
+<h3 style="margin:10px">Mes rapports</h3><div id="miens"></div>
+<div id="recus" hidden><h3 style="margin:10px">Rapports reçus</h3><div id="liste"></div></div>
+<script type="module">
+import { firebaseConfig } from "./firebase-config.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, setDoc, updateDoc, query, where, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app = initializeApp(firebaseConfig);
+const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+const $ = i => document.getElementById(i), n = v => Number(v) || 0;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const local = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const fr = s => String(s).split("-").reverse().join("/");
+const info = t => { $("msg").textContent = t; }, echec = e => info("Refusé : " + e.code);
+const envoi = p => { info(navigator.onLine ? "Envoi…" : "Enregistré sur le téléphone, envoi au retour du réseau."); p.then(() => info("✅ Envoyé."), echec); };
+let U = null, C = [], M = [], R = [];
+
+const debut = () => { const d = new Date($("fin").value + "T12:00"); d.setDate(d.getDate() - 6); return local(d); };
+function chiffres() {
+  const L = C.filter(x => x.date >= debut() && x.date <= $("fin").value);
+  const s = k => L.reduce((t, x) => t + n(x[k]), 0);
+  return [["Saisies au carnet", L.length], ["Morts", s("morts")], ["Vendus", s("vendus")], ["Aliment (kg)", s("aliment")], ["Eau (L)", s("eau")], ["Œufs", s("oeufs")], ["Récolte (kg)", s("recolte")], ["Recettes (FCFA)", s("recettes")], ["Dépenses (FCFA)", s("depenses")]]
+    .map(([k, v]) => ({ k, v: Math.round(v * 100) / 100 }));
+}
+const table = L => "<table>" + (L || []).map(x => `<tr><td>${esc(x.k)}</td><td>${esc(Number(x.v).toLocaleString("fr-FR"))}</td></tr>`).join("") + "</table>";
+const apercu = () => { if ($("fin").value) $("apercu").innerHTML = table(chiffres()); };
+const texte = r => `Rapport ${r.nom}, du ${fr(r.debut)} au ${fr(r.fin)}\n` + r.chiffres.map(x => x.k + " : " + x.v).join("\n") + (r.observations ? "\n\n" + r.observations : "");
+const carte = (r, recu) => `<article data-i="${esc(r.id)}"><b>${esc(r.nom)}</b> ${recu && r.tel ? `<a href="tel:${esc(r.tel)}">${esc(r.tel)}</a>` : ""}<br><small>Du ${esc(fr(r.debut))} au ${esc(fr(r.fin))} · ${esc(r.statut)}</small>${table(r.chiffres)}<p>${esc(r.observations)}</p>` +
+  (recu ? `<label>Réponse</label><textarea rows="3" maxlength="1000">${esc(r.reponse)}</textarea><button data-a="repondre">Répondre</button>`
+        : (r.reponse ? `<p><b>Réponse du technicien :</b> ${esc(r.reponse)}</p>` : "") + '<button class="gris" data-a="wa">Partager sur WhatsApp</button>') + "</article>";
+const tri = L => [...L].sort((a, b) => b.majLe - a.majLe);
+function dessine() {
+  $("miens").innerHTML = tri(M).map(r => carte(r, false)).join("") || "<section>Aucun rapport envoyé pour le moment.</section>";
+  // Ne pas effacer une réponse en cours de saisie
+  if (!$("liste").contains(document.activeElement)) $("liste").innerHTML = tri(R).map(r => carte(r, true)).join("") || "<section>Aucun rapport reçu.</section>";
+}
+
+for (const k of ["nom", "tel"]) {
+  try { $(k).value = localStorage.getItem("nf-rap-" + k) || ""; } catch {}
+  $(k).onchange = () => { try { localStorage.setItem("nf-rap-" + k, $(k).value); } catch {} };
+}
+$("fin").value = local(new Date()); $("fin").onchange = apercu; apercu();
+$("envoyer").onclick = () => {
+  if (!U) return info("Connectez-vous d'abord dans Neoferme.");
+  const nom = $("nom").value.trim(), fin = $("fin").value;
+  if (!nom || !fin) return info("Indiquez votre nom et la date de fin.");
+  const id = U.uid + "_" + fin;
+  if (M.some(r => r.id === id) && !confirm("Un rapport existe déjà à cette date. Le remplacer (la réponse sera effacée) ?")) return;
+  envoi(setDoc(doc(db, "rapports", id), { uid: U.uid, nom, tel: $("tel").value.trim(), debut: debut(), fin, chiffres: chiffres(), observations: $("obs").value.trim(), envoye: true, statut: "envoyé", reponse: "", majLe: Date.now() }));
+  $("obs").value = "";
+};
+document.body.addEventListener("click", e => {
+  const bt = e.target.closest("button[data-a]"); if (!bt) return;
+  const art = bt.closest("article"), id = art.dataset.i;
+  if (bt.dataset.a === "wa") open("https://wa.me/?text=" + encodeURIComponent(texte(M.find(r => r.id === id))));
+  else {
+    const reponse = art.querySelector("textarea").value.trim();
+    if (!reponse) return info("Écrivez une réponse.");
+    envoi(updateDoc(doc(db, "rapports", id), { reponse, statut: "répondu", majLe: Date.now() }));
+  }
+});
+const docs = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
+onAuthStateChanged(getAuth(app), async u => {
+  if (!u) return info("Connectez-vous dans Neoferme, puis revenez ici.");
+  U = u; info("Connecté : " + u.email);
+  onSnapshot(query(collection(db, "carnet"), where("uid", "==", u.uid)), s => { C = docs(s); apercu(); }, echec);
+  onSnapshot(query(collection(db, "rapports"), where("uid", "==", u.uid)), s => { M = docs(s); dessine(); }, echec);
+  try {
+    const role = (await getDoc(doc(db, "users", u.uid))).data()?.role;
+    if (["admin", "ministere", "technicien"].includes(role)) {
+      $("recus").hidden = false;
+      onSnapshot(query(collection(db, "rapports"), where("envoye", "==", true)), s => { R = docs(s); dessine(); }, echec);
+    }
+  } catch (e) { echec(e); }
+});
+</script></body></html>
