@@ -62,7 +62,7 @@ const isStaff = () => STAFF.includes(ROLE);
 // ---- données ----
 async function load() {
   const C = collection(db, "exploitations"); let snap;
-  try { snap = await getDocs(C); } catch (e) { try { snap = await getDocs(query(C, sWhere("demo", "==", true))); } catch (x) {} }
+  try { snap = await getDocs(U ? C : query(C, sWhere("demo", "==", true))); } catch (e) { console.error(e); }
   EX = snap ? snap.docs.map(d => ({ id: d.id, ...d.data() })) : [];
   await pullForum();
   if (!U) { SA = []; return; }
