@@ -143,22 +143,22 @@ header>button{width:34px!important}header>#usr{width:40px!important}header>a{mar
     const fond = el("div", "nfg-fond"), carte = el("div", "nfg"), corps = el("div"), tabs = el("div", "nfg-tabs");
     const x = el("button", "nfg-x", "✖ Fermer"); x.onclick = () => fond.remove();
     fond.onclick = e => { if (e.target === fond) fond.remove(); };
-    const voir = i => {
-      [...tabs.children].forEach((b, n) => b.classList.toggle("on", n === i));
-      corps.replaceChildren(el("p", "", G[i][1]));
-      [["🔧 Comment faire", G[i][2], "ol"], ["⭐ À retenir", G[i][3], "ul"]].forEach(([titre, lignes, type]) => {
-        const l = el(type); lignes.forEach(s => l.append(el("li", "", s))); corps.append(el("h4", "", titre), l);
+    G.forEach(g => {
+      const bloc = el("details"); bloc.setAttribute("name", "nfg");
+      bloc.append(el("summary", "", g[0]), el("p", "", g[1]));
+      [["🔧 Comment faire", g[2], "ol"], ["⭐ À retenir", g[3], "ul"]].forEach(([titre, lignes, type]) => {
+        const l = el(type); lignes.forEach(t => l.append(el("li", "", t))); bloc.append(el("h4", "", titre), l);
       });
-    };
-    G.forEach((g, i) => { const b = el("button", "", g[0]); b.onclick = () => voir(i); tabs.append(b); });
-    carte.append(el("h3", "", "❓ Comment ça fonctionne"), tabs, corps, x);
-    fond.append(carte); document.body.append(fond); voir(0);
+      corps.append(bloc);
+    });
+    carte.append(el("h3", "", "❓ Comment ça fonctionne"), corps, x);
+    fond.append(carte); document.body.append(fond);
   };
   document.addEventListener("click", e => {
     if (e.target.closest(`[onclick*="go('how')"]`)) { e.preventDefault(); e.stopPropagation(); ouvrir(); }
   }, true);
   const st = el("style");
-  st.textContent = ".nfg-fond{position:fixed;inset:0;z-index:5000;background:#0008;display:flex;align-items:center;justify-content:center;padding:10px}.nfg{background:#fff;color:#14213d;border-radius:18px;padding:14px;width:100%;max-width:520px;max-height:92vh;overflow:auto;text-align:left}.nfg h3{text-align:center;margin:0 0 10px}.nfg-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px}.nfg-tabs button{border:2px solid #15803d;border-radius:12px;padding:8px 4px;background:#fff;color:#14213d;font-weight:700}.nfg-tabs button.on{background:#15803d;color:#fff}.nfg li{margin:6px 0;line-height:1.4}.nfg-x{width:100%;border:0;border-radius:12px;padding:12px;background:#0b1f4d;color:#fff;font-weight:800}.nf-aide{display:block;width:calc(100% - 20px);margin:0 10px 10px;padding:16px;border:3px solid #fff;border-radius:18px;background:#475569;color:#fff;font-size:16px;font-weight:800}";
+  st.textContent = ".nfg details{border:2px solid #15803d;border-radius:12px;margin:6px 0;padding:0 10px}.nfg summary{padding:12px 0;font-weight:800;cursor:pointer}.nfg details[open] summary{color:#15803d}.nfg-fond{position:fixed;inset:0;z-index:5000;background:#0008;display:flex;align-items:center;justify-content:center;padding:10px}.nfg{background:#fff;color:#14213d;border-radius:18px;padding:14px;width:100%;max-width:520px;max-height:92vh;overflow:auto;text-align:left}.nfg h3{text-align:center;margin:0 0 10px}.nfg-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px}.nfg-tabs button{border:2px solid #15803d;border-radius:12px;padding:8px 4px;background:#fff;color:#14213d;font-weight:700}.nfg-tabs button.on{background:#15803d;color:#fff}.nfg li{margin:6px 0;line-height:1.4}.nfg-x{width:100%;border:0;border-radius:12px;padding:12px;background:#0b1f4d;color:#fff;font-weight:800}.nf-aide{display:block;width:calc(100% - 20px);margin:0 10px 10px;padding:16px;border:3px solid #fff;border-radius:18px;background:#475569;color:#fff;font-size:16px;font-weight:800}";
   document.head.append(st);
   const tuile = () => {
     const t = document.getElementById("tl");
