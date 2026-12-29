@@ -119,9 +119,9 @@ A.auth = async () => {
       await setDoc(doc(db, "users", c.user.uid), { email: e, nom: $("#nom").value, role: $("#role").value, created: serverTimestamp() });
       ROLE = $("#role").value; sendEmailVerification(c.user);
     }
-  } catch (x) { $("#msg").textContent = x.code || x.message; }
+  } catch (x) { $("#msg").textContent = errAuth(x); }
 };
-A.reset = async () => { const e = $("#em").value.trim(); if (!e) return $("#msg").textContent = "Saisissez votre e-mail"; await sendPasswordResetEmail(auth, e); $("#msg").textContent = "E-mail de réinitialisation envoyé."; };
+A.reset = async () => { const e = $("#em").value.trim(); if (!e) return $("#msg").textContent = "Saisissez votre e-mail"; try { await sendPasswordResetEmail(auth, e); $("#msg").textContent = "E-mail de réinitialisation envoyé."; } catch (x) { $("#msg").textContent = errAuth(x); } };
 
 // ---- accueil : carte au premier plan ----
 const alerts = () => EX.filter(e => mort(e) > 5);
@@ -1056,3 +1056,13 @@ A.demoOn = async () => {
 #nav{display:flex!important;overflow-x:auto!important;scrollbar-width:none}#nav::-webkit-scrollbar{display:none}#nav a{flex:1 0 auto!important;min-width:66px!important}`;
   document.head.appendChild(st);
 })();
+
+function errAuth(x) { return ({
+  "auth/invalid-credential": "E-mail ou mot de passe incorrect.",
+  "auth/invalid-email": "Adresse e-mail invalide.",
+  "auth/missing-password": "Saisissez votre mot de passe.",
+  "auth/email-already-in-use": "Cette adresse a déjà un compte.",
+  "auth/weak-password": "Mot de passe trop court (6 caractères minimum).",
+  "auth/too-many-requests": "Trop d'essais. Réessayez plus tard.",
+  "auth/network-request-failed": "Pas de connexion Internet."
+})[x.code] || "Erreur : " + (x.code || x.message); }
