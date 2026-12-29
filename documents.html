@@ -1,0 +1,80 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Documents · Neoferme</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0b1f4d">
+<style>
+body{margin:0;font:15px system-ui,sans-serif;background:#f3f5f9;color:#14213d}header{background:#0b1f4d;color:#fff;padding:12px}header a{color:#fff;text-decoration:none;margin-right:12px}
+section,article{background:#fff;margin:10px;padding:12px;border-radius:12px}label{display:block;font-size:13px;font-weight:700;margin-top:8px}
+input,select{box-sizing:border-box;width:100%;padding:9px;border:1px solid #c5cbd8;border-radius:8px;font:inherit}
+button{padding:11px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-weight:700;margin-top:8px}button:disabled{opacity:.5}.gris{background:#64748b}
+article{display:grid;grid-template-columns:84px 1fr;gap:10px}article img{width:84px;height:104px;object-fit:cover;border-radius:6px;border:1px solid #c5cbd8}
+</style></head><body>
+<header><a href="./">← Neoferme</a><b>📁 Documents</b></header>
+<section id="msg" role="status">Chargement…</section>
+<section><details><summary><b>+ Ajouter un document</b></summary>
+<label>Photo du document</label><input id="photo" type="file" accept="image/*">
+<label>Catégorie</label><select id="cat"></select>
+<label>Titre</label><input id="titre" maxlength="80" placeholder="Ex. Facture aliment">
+<label>Date du document</label><input id="date" type="date">
+<button id="ajout">Ajouter</button></details></section>
+<section><label>Afficher</label><select id="filtre"><option value="">Toutes les catégories</option></select>
+<label>Rechercher un titre</label><input id="cherche" type="search"></section>
+<div id="liste"></div>
+<script type="module">
+import { firebaseConfig } from "./firebase-config.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, deleteDoc, query, where, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app = initializeApp(firebaseConfig);
+const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+const $ = i => document.getElementById(i);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const jour = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const info = t => { $("msg").textContent = t; }, echec = e => info("Refusé : " + e.code);
+const CATS = ["Factures", "Ordonnances", "Reçus", "Photos de la ferme", "Autres"];
+let U = null, D = [];
+
+for (const c of CATS) { $("cat").add(new Option(c)); $("filtre").add(new Option(c)); }
+$("date").value = jour();
+
+async function reduire(f) {
+  const img = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas"); c.width = img.width * k; c.height = img.height * k;
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((ok, non) => c.toBlob(b => b ? ok(b) : non(new Error("image illisible")), "image/jpeg", 0.82));
+}
+function dessine() {
+  const c = $("filtre").value, q = $("cherche").value.trim().toLowerCase();
+  const L = D.filter(x => (!c || x.cat === c) && x.titre.toLowerCase().includes(q)).sort((a, b) => b.date.localeCompare(a.date) || b.cree - a.cree);
+  $("liste").innerHTML = L.map(x => `<article data-i="${esc(x.id)}"><a href="${esc(x.url)}" target="_blank" rel="noopener"><img src="${esc(x.url.replace("/upload/", "/upload/c_fill,w_200,h_250/"))}" alt="Ouvrir ${esc(x.titre)}" loading="lazy"></a>
+  <div><b>${esc(x.titre)}</b><br><small>${esc(x.cat)}, ${esc(x.date.split("-").reverse().join("/"))}</small><br><button data-a="partage">Partager</button> <button class="gris" data-a="sup">Supprimer</button></div></article>`).join("") || `<section>${D.length ? "Aucun document ne correspond." : "Aucun document pour le moment. Ajoutez une facture ou une ordonnance."}</section>`;
+}
+$("filtre").onchange = $("cherche").oninput = dessine;
+$("ajout").onclick = async () => {
+  if (!U) return info("Connectez-vous d'abord dans Neoferme.");
+  const f = $("photo").files[0], titre = $("titre").value.trim(), date = $("date").value, cat = $("cat").value;
+  if (!f || !titre || !date) return info("Choisissez une photo, un titre et une date.");
+  if (!navigator.onLine) return info("L'envoi d'une photo demande le réseau.");
+  $("ajout").disabled = true; info("Envoi de la photo…");
+  try {
+    const corps = new FormData();
+    corps.append("file", await reduire(f), "document.jpg"); corps.append("upload_preset", "neoferme_forum");
+    const r = await fetch("https://api.cloudinary.com/v1_1/zbof0xbh/image/upload", { method: "POST", body: corps });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error?.message || r.status);
+    await setDoc(doc(collection(db, "documents")), { uid: U.uid, titre, cat, date, url: j.secure_url, cree: Date.now() });
+    info("✅ Document ajouté."); $("photo").value = $("titre").value = "";
+  } catch (e) { info("Échec : " + (e.code || e.message)); }
+  $("ajout").disabled = false;
+};
+$("liste").onclick = async e => {
+  const bt = e.target.closest("button"); if (!bt) return;
+  const x = D.find(d => d.id === bt.closest("article").dataset.i);
+  if (bt.dataset.a === "sup") {
+    if (confirm("Retirer " + x.titre + " de la liste ?")) deleteDoc(doc(db, "documents", x.id)).catch(echec);
+  } else if (navigator.share) navigator.share({ title: x.titre, url: x.url }).catch(() => {});
+  else open("https://wa.me/?text=" + encodeURIComponent(x.titre + " " + x.url));
+};
+onAuthStateChanged(getAuth(app), u => {
+  if (!u) return info("Connectez-vous dans Neoferme, puis revenez ici.");
+  U = u; info("Connecté : " + u.email);
+  onSnapshot(query(collection(db, "documents"), where("uid", "==", u.uid)), s => { D = s.docs.map(d => ({ id: d.id, ...d.data() })); dessine(); }, echec);
+});
+</script></body></html>
