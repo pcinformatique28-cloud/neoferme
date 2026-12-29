@@ -16,6 +16,7 @@ try {
     ajout("h2", p.nom || "Membre Neoferme");
     ajout("p", [p.profil, p.ville, p.prov].filter(Boolean).join(" · "));
     ajout("p", p.bio || "");
+    (p.photos || []).filter(u => String(u).startsWith("https://")).forEach(u => { const i = ajout("img", ""); i.src = u; i.style.cssText = "width:45%;height:130px;border-radius:12px;margin:2%"; });
     (p.fermes || []).forEach(f => { const c = ajout("div", ""); ajout("b", f.nom, c); ajout("p", [f.secteur, f.categorie].filter(Boolean).join(" · "), c); });
   }
 } catch (e) { m.textContent = "Impossible de charger la fiche (" + (e.code || e.message) + ")."; }

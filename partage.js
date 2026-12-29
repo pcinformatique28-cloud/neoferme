@@ -7,7 +7,7 @@ const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const db = getFirestore(app), base = new URL("./", location.href).href;
 const s = document.createElement("section");
 s.style.cssText = "margin:12px 12px 100px;padding:14px;border-radius:16px;background:#fff;color:#0b3d1e;text-align:center";
-s.innerHTML = '<h3>📲 Partager l’application</h3><div id="qa"></div><button id="pa">Partager le lien</button><div id="moi" hidden><h3>🪪 Mon QR personnel</h3><label><input type="checkbox" id="pub"> Rendre ma fiche publique (nom, photo, présentation, ville, fermes)</label><div id="qm"></div><button id="pm" hidden>Partager ma fiche</button><p id="qmsg"></p></div>';
+s.innerHTML = '<h3>📲 Partager l’application</h3><div id="qa"></div><button id="pa">Partager le lien</button><div id="moi" hidden><h3>🪪 Mon QR personnel</h3><label><input type="checkbox" id="pub"> Rendre ma fiche publique (nom, photos, présentation, ville, fermes)</label><div id="qm"></div><button id="pm" hidden>Partager ma fiche</button><p id="qmsg"></p></div>';
 document.getElementById("main").after(s);
 const $ = id => s.querySelector("#" + id);
 function qr(el, url) {
@@ -33,6 +33,7 @@ onAuthStateChanged(getAuth(app), async u => {
     const p = (await getDoc(doc(db, "users", u.uid))).data() || {};
     const F = (await getDocs(query(collection(db, "exploitations"), where("uid", "==", u.uid)))).docs.map(d => d.data()).filter(e => !e.demo);
     await setDoc(ref, { nom: p.nom || "", photo: p.photo || "", bio: p.bio || "", profil: p.profil || "", prov: p.prov || "", ville: p.ville || "",
+      photos: ((await getDoc(doc(db, "profils", u.uid))).data()?.photos || []).map(x => x.u),
       fermes: F.map(e => ({ nom: e.nom || "", secteur: e.secteur || "", categorie: e.categorie || "" })) });
   };
   const rate = e => $("qmsg").textContent = "Échec : " + (e.code || e.message);
