@@ -12,7 +12,7 @@ input,select,textarea{box-sizing:border-box;width:100%;padding:9px;border:1px so
 <section id="saisie"><div class="g">
 <div><label>Date</label><input type="date" id="date"></div>
 <div><label>Atelier</label><select id="atelier"><option>Poulets de chair</option><option>Pondeuses</option><option>Porcs</option><option>Petit élevage</option><option>Pisciculture</option><option>Cultures</option></select></div></div>
-<label>Lot, bande ou parcelle</label><input id="lot" placeholder="Ex. Bande 1">
+<label>Lot, bande ou parcelle</label><input id="lot" list="lots" placeholder="Ex. Bande 1"><datalist id="lots"></datalist>
 <div class="g" id="champs"></div><label>Observations</label><textarea id="obs"></textarea>
 <div class="k" id="calc" style="margin:8px 0"></div><button id="save" style="width:100%">Enregistrer</button></section>
 <section><div class="g np"><select id="per"><option value="j">Jour</option><option value="s">Semaine</option><option value="m" selected>Mois</option><option value="t">Tout</option></select><input type="date" id="ref">
@@ -128,6 +128,7 @@ form(); dessine();
 onAuthStateChanged(getAuth(app), u => {
   if (!u) return info("Connectez-vous dans Neoferme, puis revenez ici.");
   U = u; info("Connecté : " + u.email);
+  onSnapshot(query(collection(db, "campagnes"), where("uid", "==", u.uid)), s => { $("lots").innerHTML = s.docs.map(d => d.data()).filter(b => b.etat !== "close").map(b => `<option value="${esc(b.nom)}">${esc(b.atelier)}</option>`).join(""); });
   onSnapshot(query(collection(db, "carnet"), where("uid", "==", u.uid)), s => { const premier = !D.length; D = s.docs.map(d => ({ id: d.id, ...d.data() })); if (premier) charger(); dessine(); }, echec);
 });
 </script></body></html>

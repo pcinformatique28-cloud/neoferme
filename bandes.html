@@ -1,0 +1,91 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bandes et campagnes · Neoferme</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0b1f4d">
+<style>
+body{margin:0;font:15px system-ui,sans-serif;background:#f3f5f9;color:#14213d}header{background:#0b1f4d;color:#fff;padding:12px;display:flex;gap:12px}header a{color:#fff;text-decoration:none}
+section,article{background:#fff;margin:10px;padding:12px;border-radius:14px}label{display:block;font-size:12px;font-weight:700;margin-top:8px}
+input,select{box-sizing:border-box;width:100%;padding:9px;border:1px solid #ccd;border-radius:9px;font:inherit}.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.k{background:#eef6f4;border-radius:10px;padding:8px;font-size:12px}.k b{display:block;font-size:17px}button{padding:11px;border:0;border-radius:10px;background:#0f766e;color:#fff;font-weight:700;margin-top:8px}.gris{background:#64748b}
+@media print{header,.np{display:none!important}body{background:#fff}body.un article:not(.imp){display:none}}
+</style></head><body>
+<header><a href="./">← Neoferme</a><b>🐣 Bandes</b><a href="carnet.html">📒 Carnet</a></header>
+<section id="msg" class="np" role="status">Chargement…</section>
+<section class="np"><details><summary><b>+ Démarrer une bande ou une campagne</b></summary>
+<label>Atelier</label><select id="atelier"><option>Poulets de chair</option><option>Pondeuses</option><option>Porcs</option><option>Petit élevage</option><option>Pisciculture</option><option>Cultures</option></select>
+<label>Nom (le même sera choisi au carnet)</label><input id="nom" maxlength="60" placeholder="Ex. Bande 1">
+<div class="g"><div><label>Date de démarrage</label><input id="debut" type="date"></div><div><label id="leff">Effectif de départ</label><input id="eff" type="number" min="0" step="any" inputmode="decimal"></div></div>
+<label>Coût de démarrage hors carnet (poussins, semences…) en FCFA</label><input id="cout" type="number" min="0" inputmode="numeric">
+<button id="creer">Démarrer</button></details></section>
+<div id="liste"></div>
+<script type="module">
+import { firebaseConfig } from "./firebase-config.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, deleteDoc, query, where, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app = initializeApp(firebaseConfig);
+const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+const $ = i => document.getElementById(i), n = v => Number(v) || 0, f = v => (Math.round(v * 100) / 100).toLocaleString("fr-FR");
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const jour = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const info = t => { $("msg").textContent = t; }, echec = e => info("Refusé : " + e.code);
+const envoi = p => { info(navigator.onLine ? "Envoi…" : "Enregistré sur le téléphone, envoi au retour du réseau."); p.then(() => info("✅ Enregistré."), echec); };
+const meme = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+let U = null, B = [], C = [];
+
+function bilan(b) {
+  if (b.etat === "close" && b.bilan) return b.bilan;
+  const fin = b.fin || jour(), L = C.filter(x => x.atelier === b.atelier && meme(x.lot, b.nom) && x.date >= b.debut && x.date <= fin);
+  const s = k => L.reduce((t, x) => t + n(x[k]), 0);
+  const r = [["Durée (jours)", Math.round((Date.parse(fin) - Date.parse(b.debut)) / 86400000) + 1], ["Saisies au carnet", L.length]];
+  if (b.atelier === "Cultures") {
+    r.push(["Surface (ha)", b.effectif], ["Récolte (kg)", s("recolte")]);
+    if (b.effectif) r.push(["Rendement (kg/ha)", s("recolte") / b.effectif]);
+  } else {
+    r.push(["Effectif de départ", b.effectif], ["Morts", s("morts")], ["Vendus", s("vendus")], ["Restants", b.effectif - s("morts") - s("vendus")]);
+    if (b.effectif) r.push(["Mortalité %", s("morts") / b.effectif * 100]);
+    r.push(["Aliment (kg)", s("aliment")], ["Eau (L)", s("eau")]);
+    if (b.atelier === "Pondeuses") r.push(["Œufs", s("oeufs")]);
+    if (b.poids) r.push(["Poids vendu (kg)", b.poids], ["Aliment par kg vendu", s("aliment") / b.poids]);
+  }
+  const rec = s("recettes"), dep = s("depenses") + n(b.cout);
+  r.push(["Recettes (FCFA)", rec], ["Dépenses (FCFA)", dep], ["Bénéfice (FCFA)", rec - dep]);
+  return r.map(([l, v]) => ({ l, v: n(v) }));
+}
+function dessine() {
+  if ($("liste").contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+  $("liste").innerHTML = [...B].sort((a, b) => (a.etat === "close") - (b.etat === "close") || b.debut.localeCompare(a.debut)).map(b => `<article data-i="${esc(b.id)}">
+  <b>${esc(b.nom)}</b> · ${esc(b.atelier)}<br><small>${b.etat === "close" ? "🔒 Clôturée du " + esc(b.debut) + " au " + esc(b.fin) : "🟢 En cours depuis le " + esc(b.debut)}</small>
+  <div class="g">${bilan(b).map(x => `<div class="k">${esc(x.l)}<b>${f(x.v)}</b></div>`).join("")}</div>
+  <div class="np">${b.etat === "close" ? `<button class="gris" data-a="rouvrir">Rouvrir</button>` : `<details><summary>Clôturer</summary><label>Date de fin</label><input type="date" class="fin" value="${jour()}">${b.atelier === "Cultures" ? "" : '<label>Poids total vendu en kg (facultatif)</label><input type="number" class="poids" min="0" step="any" inputmode="decimal">'}<button data-a="clore">Clôturer et figer le bilan</button></details>`}
+  <button data-a="pdf">🖨️ PDF</button> <button data-a="wa">📲 WhatsApp</button> <button class="gris" data-a="sup">Supprimer</button></div></article>`).join("") || "<section>Aucune bande pour le moment.</section>";
+}
+$("debut").value = jour();
+$("atelier").onchange = () => { $("leff").textContent = $("atelier").value === "Cultures" ? "Surface (ha)" : "Effectif de départ"; };
+$("creer").onclick = () => {
+  if (!U) return info("Connectez-vous d'abord dans Neoferme.");
+  const nom = $("nom").value.trim(), atelier = $("atelier").value, debut = $("debut").value, effectif = n($("eff").value);
+  if (!nom || !debut || !(effectif > 0)) return info("Nom, date et effectif (ou surface) sont requis.");
+  if (B.some(b => b.etat !== "close" && b.atelier === atelier && meme(b.nom, nom))) return info("Une bande de ce nom est déjà en cours.");
+  envoi(setDoc(doc(collection(db, "campagnes")), { uid: U.uid, nom, atelier, debut, effectif, cout: n($("cout").value), etat: "cours" }));
+  $("nom").value = $("eff").value = $("cout").value = "";
+};
+$("liste").onclick = e => {
+  const bt = e.target.closest("button"); if (!bt) return;
+  const bloc = bt.closest("article"), b = B.find(x => x.id === bloc.dataset.i), r = doc(db, "campagnes", b.id), a = bt.dataset.a;
+  bt.blur();
+  if (a === "clore") {
+    const fin = bloc.querySelector(".fin").value, poids = n(bloc.querySelector(".poids")?.value);
+    if (!fin || fin < b.debut) return info("La date de fin doit suivre le démarrage.");
+    if (confirm("Clôturer " + b.nom + " ?")) envoi(updateDoc(r, { etat: "close", fin, poids, bilan: bilan({ ...b, etat: "cours", fin, poids }) }));
+  }
+  if (a === "rouvrir" && confirm("Rouvrir " + b.nom + " ?")) envoi(updateDoc(r, { etat: "cours", fin: "", bilan: null }));
+  if (a === "sup" && confirm("Supprimer " + b.nom + " ? Le carnet est conservé.")) envoi(deleteDoc(r));
+  if (a === "pdf") { bloc.classList.add("imp"); document.body.classList.add("un"); print(); }
+  if (a === "wa") open("https://wa.me/?text=" + encodeURIComponent("🐣 " + b.nom + " (" + b.atelier + "), du " + b.debut + " au " + (b.fin || jour()) + "\n" + bilan(b).map(x => x.l + " : " + f(x.v)).join("\n")));
+};
+addEventListener("afterprint", () => { document.body.classList.remove("un"); document.querySelectorAll(".imp").forEach(x => x.classList.remove("imp")); });
+onAuthStateChanged(getAuth(app), u => {
+  if (!u) return info("Connectez-vous dans Neoferme, puis revenez ici.");
+  U = u; info("Connecté : " + u.email);
+  const suivre = (nom, poser) => onSnapshot(query(collection(db, nom), where("uid", "==", u.uid)), s => { poser(s.docs.map(d => ({ id: d.id, ...d.data() }))); dessine(); }, echec);
+  suivre("campagnes", l => B = l); suivre("carnet", l => C = l);
+});
+</script></body></html>
