@@ -1,0 +1,81 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Messages · Neoferme</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0b1f4d">
+<style>
+body{margin:0;font:15px system-ui,sans-serif;background:#f3f5f9;color:#14213d}header{background:#0b1f4d;color:#fff;padding:12px}header a{color:#fff;text-decoration:none;margin-right:12px}
+section{background:#fff;margin:10px;padding:12px;border-radius:12px}label{display:block;font-size:13px;font-weight:700;margin-top:8px}
+input,textarea{box-sizing:border-box;width:100%;padding:9px;border:1px solid #c5cbd8;border-radius:8px;font:inherit}
+button{padding:11px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-weight:700;margin-top:8px}.gris{background:#64748b}
+.c{display:block;width:100%;text-align:left;background:#fff;color:#14213d;border:1px solid #c5cbd8}
+.m{margin:6px 0;padding:8px;border-radius:10px;background:#eef1f6;max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere}.moi{background:#d1f0ea;margin-left:auto}
+</style></head><body>
+<header><a href="./">← Neoferme</a><b>💬 Messages</b></header>
+<section id="msg" role="status">Chargement…</section>
+<div id="accueil">
+<section><label>Votre nom (vu par vos correspondants)</label><input id="nom" maxlength="60">
+<button id="inviter">Envoyer mon lien de contact</button></section>
+<section id="liste"></section></div>
+<div id="fil" hidden><section><button class="gris" id="retour">← Conversations</button> <b id="avec"></b></section>
+<section><div id="bulles"></div><label for="texte">Message</label><textarea id="texte" rows="2" maxlength="1999"></textarea><button id="envoyer">Envoyer</button></section></div>
+<script type="module">
+import { firebaseConfig } from "./firebase-config.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, query, where, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app = initializeApp(firebaseConfig);
+const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+const $ = i => document.getElementById(i);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const info = t => { $("msg").textContent = t; }, echec = e => info("Refusé : " + e.code);
+let U = null, M = [], K = [], avec = null;
+let invite = null;
+const p = new URLSearchParams(location.search);
+if (p.get("a")) invite = { autre: p.get("a").slice(0, 128), nom: (p.get("n") || "Contact").slice(0, 60) };
+
+const autre = m => m.participants.find(x => x !== U.uid);
+const nomDe = id => K.find(k => k.autre === id)?.nom || M.find(m => m.de === id && m.nom)?.nom || "Contact";
+function dessine() {
+  if (!U) return;
+  const ids = new Map(K.map(k => [k.autre, 0]));
+  for (const m of [...M].sort((a, b) => a.cree - b.cree)) ids.set(autre(m), m.cree);
+  $("liste").innerHTML = [...ids].sort((a, b) => b[1] - a[1]).map(([id]) => {
+    const nl = M.filter(m => m.de === id && !m.lu).length;
+    return `<button class="c" data-i="${esc(id)}">${esc(nomDe(id))}${nl ? " · <b>" + nl + " non lu(s)</b>" : ""}</button>`;
+  }).join("") || "Aucune conversation. Envoyez votre lien de contact à la personne à joindre.";
+  $("accueil").hidden = !!avec; $("fil").hidden = !avec;
+  if (!avec) return;
+  $("avec").textContent = nomDe(avec);
+  const L = M.filter(m => autre(m) === avec).sort((a, b) => a.cree - b.cree);
+  $("bulles").innerHTML = L.map(m => `<div class="m ${m.de === U.uid ? "moi" : ""}">${esc(m.texte)}<br><small>${esc(new Date(m.cree).toLocaleString("fr-FR"))}${m.de === U.uid && m.lu ? " · lu" : ""}</small></div>`).join("") || "Écrivez le premier message.";
+  if (!document.hidden) for (const m of L) if (m.de !== U.uid && !m.lu) { m.lu = true; updateDoc(doc(db, "messages", m.id), { lu: true }).catch(echec); }
+}
+document.addEventListener("visibilitychange", dessine);
+try { $("nom").value = localStorage.getItem("nf-msg-nom") || ""; } catch {}
+$("nom").onchange = () => { try { localStorage.setItem("nf-msg-nom", $("nom").value.trim()); } catch {} };
+$("liste").onclick = e => { const b = e.target.closest("button"); if (b) { avec = b.dataset.i; dessine(); } };
+$("retour").onclick = () => { avec = null; dessine(); };
+$("inviter").onclick = () => {
+  const nom = $("nom").value.trim();
+  if (!U || !nom) return info("Connectez-vous et indiquez votre nom.");
+  const lien = location.origin + location.pathname + "?a=" + encodeURIComponent(U.uid) + "&n=" + encodeURIComponent(nom);
+  const t = "Écrivez-moi sur Neoferme : " + lien;
+  if (navigator.share) navigator.share({ text: t }).catch(() => {});
+  else open("https://wa.me/?text=" + encodeURIComponent(t));
+};
+$("envoyer").onclick = () => {
+  const texte = $("texte").value.trim(), nom = $("nom").value.trim() || U.email.split("@")[0];
+  if (!texte || !avec) return;
+  setDoc(doc(collection(db, "messages")), { de: U.uid, participants: [U.uid, avec], nom, texte, lu: false, cree: Date.now() }).catch(echec);
+  $("texte").value = "";
+  if (!navigator.onLine) info("Message gardé sur le téléphone, envoi au retour du réseau.");
+};
+const docs = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
+onAuthStateChanged(getAuth(app), u => {
+  if (!u) return info("Connectez-vous dans Neoferme, puis rouvrez le lien.");
+  U = u; info("Connecté : " + u.email);
+  if (invite && invite.autre !== u.uid) {
+    setDoc(doc(db, "contacts", u.uid + "_" + invite.autre), { uid: u.uid, ...invite }).catch(echec);
+    avec = invite.autre;
+  }
+  onSnapshot(query(collection(db, "contacts"), where("uid", "==", u.uid)), s => { K = docs(s).filter(k => k.autre); dessine(); }, echec);
+  onSnapshot(query(collection(db, "messages"), where("participants", "array-contains", u.uid)), s => { M = docs(s); dessine(); }, echec);
+});
+</script></body></html>
