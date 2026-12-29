@@ -109,13 +109,6 @@ body.fsmap main{z-index:2500}body.fsmap{overflow:hidden}
 
 </style><link rel="stylesheet" href="fix-menu.css"></head><body>
 <div id="splash" onclick="this.remove()"><div id="intro"><img src="assets/accueil.jpg" alt="Neoferme"></div><div id="animbox"></div><template id="tp"><svg viewBox="0 0 360 520" preserveAspectRatio="xMidYMid slice">
-#nav{display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}#nav::-webkit-scrollbar{display:none}#nav a{flex:1 0 auto;min-width:76px;position:relative}#nav a .bd{position:absolute;top:2px;right:8px;margin:0}
-/* tracking */
-.bd{font-style:normal;background:#e33;color:#fff;border-radius:9px;font-size:11px;font-weight:700;padding:1px 6px;margin-left:6px}.bd:empty{display:none}.nw td{background:#fff7d6}
-.tabs{display:flex;gap:8px}.tabs button{flex:1;padding:11px;border:0;border-radius:10px;background:#eaf0fd;font-weight:700;color:#0b1f4d;font-size:15px}.tabs button.on{background:#0b1f4d;color:#fff}.scr{overflow-x:auto}
-#nav{display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}#nav::-webkit-scrollbar{display:none}#nav a{flex:1 0 auto;min-width:76px}
-</style></head><body>
-<div id="splash" onclick="this.remove()"><svg viewBox="0 0 360 520" preserveAspectRatio="xMidYMid slice">
 <rect y="400" width="360" height="120" fill="#86bd5c"/><ellipse cx="110" cy="402" rx="46" ry="9" fill="#7a5632"/>
 <text class="ti" x="180" y="78" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="40" fill="#0b1f4d">Neoferme</text>
 <text class="ti" x="180" y="106" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#219e56">De la ferme à l'assiette</text>
@@ -145,8 +138,8 @@ setTimeout(function(){sp.className="fin"},7800);setTimeout(function(){sp.remove(
 <style id="mapframe">.map,#map{margin:12px!important;width:calc(100% - 24px)!important;max-width:none!important;box-sizing:border-box!important;border:3px solid #fcd116!important;border-radius:16px!important;box-shadow:0 0 0 3px #0b1f4d,0 6px 16px rgba(0,0,0,.28)!important;overflow:hidden!important}</style>
 <style id="navclear">#nav{background:url(assets/nav-bg.jpg) center bottom/cover no-repeat #2e7d32!important}#nav a{color:#fff!important;text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 2px rgba(0,0,0,.9)!important}#nav a.on{color:#d9480f!important;text-shadow:none!important}</style>
 <main id="main"></main><nav id="nav"></nav><div id="drawer"></div><script>
-new MutationObserver(() => { const p = document.querySelector("#drawer .dp"); if (p && !p.querySelector(".nf-outils")) p.insertAdjacentHTML("beforeend", '<div class="nf-outils" style="display:grid;gap:8px;margin-top:12px;font-weight:700"><a href="equipe.html">👥 Équipe et pointage</a><a href="bandes.html">🐣 Bandes et campagnes</a><a href="ventes.html">🧾 Devis et reçus</a><a href="documents.html">📁 Documents</a><a href="rapports.html">📊 Rapports hebdo</a><a href="messages.html">💬 Messages</a><a href="stock.html">📦 Stock</a><a href="carnet.html">📒 Carnet de ferme</a></div>'); }).observe(document.getElementById("drawer"), { childList: true, subtree: true });
 </script>
 <script>window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.DIP=e;if(window.ephInstall)window.ephInstall()})</script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script type="module" src="push-client.js"></script><script type="module" src="app.js"></script><script type="module" src="alerte.js?v=1793964590"></script><script src="notif-pro.js?v=1796556334" defer></script>
+<script src="harmonize.js" defer></script>
 </body></html>
