@@ -719,11 +719,11 @@ setTimeout(() => { EPH_ON = true; ephAdd("how"); ephAdd("ins"); }, document.getE
 
 
 // ---- tracking des connexions (admin) ----
-let atab = "synth", VIS = [], TF = { t: "", q: "", p: "" }, PREV = 0, SEEN = 0, unsub = null;
+let atab = "synth", VIS = [], TF = { t: "", q: "", p: "", a: "" }, PREV = 0, SEEN = 0, unsub = null;
 const dev = () => { const u = navigator.userAgent; return (/Tablet|iPad/i.test(u) ? "Tablette" : /Mobi|Android|iPhone/i.test(u) ? "Mobile" : "Ordinateur") + " · " + (/Edg/.test(u) ? "Edge" : /OPR|Opera/.test(u) ? "Opera" : /Chrome/.test(u) ? "Chrome" : /Firefox/.test(u) ? "Firefox" : /Safari/.test(u) ? "Safari" : "Autre"); };
 async function track() {
   try {
-    if (!navigator.onLine) return; const key = "nf_t_" + (U ? U.uid : "v"); if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1");
+    if (!navigator.onLine || navigator.webdriver) return; const key = "nf_t_" + (U ? U.uid : "v"); if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1");
     let vid = localStorage.getItem("nf_vid"); if (!vid) { vid = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2); localStorage.setItem("nf_vid", vid); }
     let g = {}; try { const c = new AbortController(); setTimeout(() => c.abort(), 4000); g = await (await fetch("https://ipwho.is/", { signal: c.signal })).json(); } catch (e) {}
     const L = (x, n = 60) => String(x || "").slice(0, n), d = { type: U ? ROLE : "visiteur", nom: L(U ? NOM || "Membre" : "Visiteur"), pays: L(g.country || "Inconnu"), ville: L(g.city || "Inconnue"), region: L(g.region), appareil: L(dev()), page: L(view, 20), vid: L(vid, 40), ts: Date.now() };
@@ -734,19 +734,21 @@ async function track() {
 const adminV = () => `<div class="card noprint tabs"><button class="${atab === "synth" ? "on" : ""}" onclick="A.atab('synth')">📊 Synthèses</button><button class="${atab === "track" ? "on" : ""}" onclick="A.atab('track')">📡 Tracking<i id="bt" class="bd">${newVis() || ""}</i></button></div>` + (atab === "track" ? trackV() : synthV());
 A.atab = async t => { atab = t; if (t === "track") { PREV = SEEN; if (!unsub) await loadVis(); markSeen(); } render(); };
 async function loadVis() { try { VIS = (await getDocs(query(collection(db, "visites"), orderBy("ts", "desc"), limit(300)))).docs.map(d => ({ id: d.id, ...d.data() })); } catch (e) { VIS = []; } }
-const visF = () => VIS.filter(v => (!TF.p || (TF.p === "j" ? new Date(v.ts).toDateString() === new Date().toDateString() : v.ts > Date.now() - 7 * 864e5)) && (!TF.t || v.type === TF.t) && (!TF.q || norm([v.nom, v.pays, v.ville, v.region, v.page, v.appareil].join(" ")).includes(norm(TF.q))));
+const mesVid = () => new Set(VIS.filter(v => v.type === "admin").map(v => v.vid));
+const visF = () => { const moi = TF.a ? new Set() : mesVid(); return VIS.filter(v => !moi.has(v.vid) && (!TF.p || (TF.p === "j" ? new Date(v.ts).toDateString() === new Date().toDateString() : v.ts > Date.now() - 7 * 864e5)) && (!TF.t || v.type === TF.t) && (!TF.q || norm([v.nom, v.pays, v.ville, v.region, v.page, v.appareil].join(" ")).includes(norm(TF.q)))); };
 const topN = (l, k) => { const o = {}; l.forEach(v => { const x = v[k] || "Inconnu"; o[x] = (o[x] || 0) + 1; }); return Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([x, n]) => `${esc(x)} (${n})`).join(", ") || "–"; };
-const statsV = () => { const l = visF(); return `<p>Période : ${TF.p === "j" ? "aujourd'hui" : TF.p ? "7 derniers jours" : "tout (300 dernières sessions au maximum)"}</p><p><b>${l.length}</b> session(s) · <b>${new Set(l.map(v => v.vid)).size}</b> appareil(s) unique(s) · <b>${l.filter(v => v.type !== "visiteur").length}</b> membre(s) · <b>${l.filter(v => v.type === "visiteur").length}</b> visiteur(s)<br>Pays : ${topN(l, "pays")}<br>Villes : ${topN(l, "ville")}</p>`; };
+const statsV = () => { const l = visF(); return `<p>Période : ${TF.p === "j" ? "aujourd'hui" : TF.p ? "7 derniers jours" : "tout (300 dernières sessions au maximum)"}</p><p><b>${new Set(l.map(v => v.vid)).size}</b> appareil(s) · <b>${l.length}</b> session(s)<br>dont <b>${new Set(l.filter(v => v.type !== "visiteur").map(v => v.vid)).size}</b> avec un compte connecté<br>${TF.a ? "Mes appareils admin sont inclus" : "Mes appareils admin sont exclus"}<br>Pays (appareils) : ${topN([...new Map(l.map(v => [v.vid, v])).values()], "pays")}<br>Villes (appareils) : ${topN([...new Map(l.map(v => [v.vid, v])).values()], "ville")}</p>`; };
 const rowsV = () => visF().map(v => `<tr class="${v.ts > PREV && v.uid !== U?.uid ? "nw" : ""}"><td>${new Date(v.ts).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</td><td>${v.ts > PREV && v.uid !== U?.uid ? "🆕 " : ""}${esc(v.nom)}</td><td>${esc(v.type)}</td><td>${esc(v.pays)}</td><td>${esc(v.ville)}</td><td>${esc(v.appareil)}</td></tr>`).join("") || '<tr><td colspan="6">Aucune donnée</td></tr>';
 function trackV() {
   const types = [...new Set(VIS.map(v => v.type))];
   return `<div class="card noprint"><h3>📡 Tracking des connexions</h3><button class="b n" onclick="A.atab('track')">🔄 Actualiser</button><button class="b g" onclick="print()">🖨️ Imprimer / PDF</button><button class="b n" onclick="A.vcsv()">📄 Export CSV</button>
 <label>Période<select id="tp" onchange="A.tf()">${[["", "Tout"], ["j", "Aujourd'hui"], ["7", "7 jours"]].map(([k, n]) => `<option value="${k}" ${k === TF.p ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+<label>Mes appareils<select id="ta" onchange="A.tf()"><option value="">Exclus</option><option value="1" ${TF.a ? "selected" : ""}>Inclus</option></select></label>
 <label>Type<select id="tt1" onchange="A.tf()"><option value="">Tous</option>${types.map(t => `<option ${t === TF.t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
 <label>Recherche (nom, pays, ville…)<input id="tq" value="${esc(TF.q)}" oninput="A.tf()"></label><p class="mut">300 dernières sessions. Données approximatives (pays/ville déduits de l'adresse IP).</p></div>
 <div class="card" id="print"><h3>Tracking des connexions</h3><div id="tk">${statsV()}</div><div class="scr"><table><tr><th>Heure</th><th>Nom</th><th>Type</th><th>Pays</th><th>Ville</th><th>Appareil</th></tr><tbody id="tt">${rowsV()}</tbody></table></div></div>`;
 }
-A.tf = () => { TF.p = $("#tp").value; TF.t = $("#tt1").value; TF.q = $("#tq").value; $("#tk").innerHTML = statsV(); $("#tt").innerHTML = rowsV(); };
+A.tf = () => { TF.a = $("#ta").value; TF.p = $("#tp").value; TF.t = $("#tt1").value; TF.q = $("#tq").value; $("#tk").innerHTML = statsV(); $("#tt").innerHTML = rowsV(); };
 A.vcsv = () => { const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`, r = visF().map(v => [new Date(v.ts).toLocaleString("fr-FR"), v.nom, v.type, v.pays, v.region, v.ville, v.appareil, v.page].map(q).join(";"));
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + ["date", "nom", "type", "pays", "region", "ville", "appareil", "page"].join(";") + "\n" + r.join("\n")], { type: "text/csv" })); a.download = "neoferme-tracking.csv"; a.click(); };
 
