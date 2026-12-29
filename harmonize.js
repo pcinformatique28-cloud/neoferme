@@ -133,3 +133,47 @@ header>button{width:34px!important}header>#usr{width:40px!important}header>a{mar
   };
   document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", demarrer) : demarrer();
 })();
+
+/* NF-GUIDE : comment ça fonctionne */
+(() => {
+  const G = [
+    ["🏠 Démarrer", "Je me connecte et je me repère.", ["Touchez Connexion, ou Créer un compte.", "Utilisez la barre du bas et le menu ☰.", "Complétez Mon profil puis Enregistrer mon profil."], ["Sans compte : accueil, forum et aide seulement.", "Déconnectez-vous sur un téléphone partagé."]],
+    ["🌾 Exploitations", "J'inscris ma ferme ou mes cultures.", ["Touchez Ajouter une exploitation.", "Choisissez le secteur : Élevage ou Agriculture, puis la catégorie.", "Indiquez le lieu, ou touchez Utiliser ma position.", "Touchez Enregistrer."], ["Les exemples en gris ne sont pas enregistrés."]],
+    ["✍️ Saisie", "Je note la journée.", ["Ouvrez Saisie, ou Carnet de ferme.", "Dans le carnet : date, atelier, lot ou parcelle, observations.", "Touchez Enregistrer."], ["Saisissez chaque jour les pertes, intrants et vaccins.", "Le carnet s'exporte en PDF, Excel ou WhatsApp."]],
+    ["📦 Stock et bandes", "Je suis mes produits et mes campagnes.", ["Stock : Nouvel article, puis Ajouter au stock.", "Notez chaque Entrée et chaque Sortie.", "Bandes : nom, date et effectif de départ, puis Démarrer.", "À la fin : Clôturer et figer le bilan."], ["Réglez « Alerte à partir de » pour éviter la rupture.", "Choisissez le même nom de bande dans le carnet."]],
+    ["👥 Équipe", "Je suis le travail et les présences.", ["Créez le compte d'un membre avec son téléphone.", "Donnez une tâche.", "Le membre touche Arrivée, Départ, puis Fait."], ["Le mot de passe provisoire doit être changé par le membre."]],
+    ["🧾 Ventes et documents", "Je garde mes preuves.", ["Devis et reçus : remplissez les lignes, Enregistrer, puis Partager le PDF.", "Documents : ajoutez une photo, une catégorie et un titre.", "Rapports : choisissez la semaine, puis Envoyer au technicien."], ["Vérifiez les montants en FCFA avant de partager."]],
+    ["🚨 Alertes maladie", "Je signale un problème.", ["Ouvrez Alertes maladie dans le menu.", "Décrivez la zone, la cible et les signes observés.", "Envoyez, puis suivez la réponse."], ["En cas d'urgence, appelez aussi un technicien ou un vétérinaire."]],
+    ["🤝 Échanges", "Je demande et je partage.", ["Forum : écrivez une question ou une astuce, puis Publier.", "Réseau : cherchez des membres.", "Traçabilité : créez un lot et son QR, ou scannez un code."], ["Ne publiez ni mot de passe ni information privée."]]
+  ];
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x) e.textContent = x; return e; };
+  const ouvrir = () => {
+    document.getElementById("drawer")?.classList.remove("open");
+    const fond = el("div", "nfg-fond"), carte = el("div", "nfg"), corps = el("div"), tabs = el("div", "nfg-tabs");
+    const x = el("button", "nfg-x", "✖ Fermer"); x.onclick = () => fond.remove();
+    fond.onclick = e => { if (e.target === fond) fond.remove(); };
+    const voir = i => {
+      [...tabs.children].forEach((b, n) => b.classList.toggle("on", n === i));
+      corps.replaceChildren(el("p", "", G[i][1]));
+      [["🔧 Comment faire", G[i][2], "ol"], ["⭐ À retenir", G[i][3], "ul"]].forEach(([titre, lignes, type]) => {
+        const l = el(type); lignes.forEach(s => l.append(el("li", "", s))); corps.append(el("h4", "", titre), l);
+      });
+    };
+    G.forEach((g, i) => { const b = el("button", "", g[0]); b.onclick = () => voir(i); tabs.append(b); });
+    carte.append(el("h3", "", "❓ Comment ça fonctionne"), tabs, corps, x);
+    fond.append(carte); document.body.append(fond); voir(0);
+  };
+  document.addEventListener("click", e => {
+    if (e.target.closest(`[onclick*="go('how')"]`)) { e.preventDefault(); e.stopPropagation(); ouvrir(); }
+  }, true);
+  const st = el("style");
+  st.textContent = ".nfg-fond{position:fixed;inset:0;z-index:5000;background:#0008;display:flex;align-items:center;justify-content:center;padding:10px}.nfg{background:#fff;color:#14213d;border-radius:18px;padding:14px;width:100%;max-width:520px;max-height:92vh;overflow:auto;text-align:left}.nfg h3{text-align:center;margin:0 0 10px}.nfg-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px}.nfg-tabs button{border:2px solid #15803d;border-radius:12px;padding:8px 4px;background:#fff;color:#14213d;font-weight:700}.nfg-tabs button.on{background:#15803d;color:#fff}.nfg li{margin:6px 0;line-height:1.4}.nfg-x{width:100%;border:0;border-radius:12px;padding:12px;background:#0b1f4d;color:#fff;font-weight:800}.nf-aide{display:block;width:calc(100% - 20px);margin:0 10px 10px;padding:16px;border:3px solid #fff;border-radius:18px;background:#475569;color:#fff;font-size:16px;font-weight:800}";
+  document.head.append(st);
+  const tuile = () => {
+    const t = document.getElementById("tl");
+    if (!t || t.parentNode.querySelector(".nf-aide")) return;
+    t.insertAdjacentHTML("afterend", `<button class="nf-aide" onclick="A.go('how')">❓ Comment ça fonctionne</button>`);
+  };
+  new MutationObserver(tuile).observe(document.body, { childList: true, subtree: true });
+  tuile();
+})();
