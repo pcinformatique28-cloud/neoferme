@@ -1,0 +1,126 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Équipe · Neoferme</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0b1f4d">
+<style>
+body{margin:0;font:15px system-ui,sans-serif;background:#f3f5f9;color:#14213d}header{background:#0b1f4d;color:#fff;padding:12px;display:flex;gap:12px}header a{color:#fff;text-decoration:none}
+section,article{background:#fff;margin:10px;padding:12px;border-radius:14px}label{display:block;font-size:12px;font-weight:700;margin-top:8px}
+input,select{box-sizing:border-box;width:100%;padding:9px;border:1px solid #ccd;border-radius:9px;font:inherit}.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button,.b{padding:11px;border:0;border-radius:10px;background:#0f766e;color:#fff;font-weight:700;text-decoration:none;display:inline-block;margin-top:8px}.gris{background:#64748b}li{margin:6px 0}[hidden]{display:none!important}
+</style></head><body>
+<header><a href="./">← Neoferme</a><b>👥 Équipe</b><a href="carnet.html">📒</a><a href="stock.html">📦</a></header>
+<section id="msg" role="status">Chargement…</section>
+<section id="login" hidden><b>Connexion ouvrier</b><label>Téléphone</label><input id="ltel" type="tel"><label>Mot de passe</label><input id="lmdp" type="password"><button id="entrer">Se connecter</button></section>
+<div id="patron" hidden>
+<section><details><summary><b>+ Ajouter un ouvrier</b></summary><label>Nom</label><input id="nom" maxlength="60"><label>Téléphone</label><input id="tel" type="tel"><label>Domaine</label><select id="dom"></select><label>Mot de passe provisoire (8 caractères minimum)</label><input id="mdp"><button id="creer">Créer son compte</button></details><div id="acces"></div></section>
+<div id="equipe"></div></div>
+<div id="ouvrier" hidden>
+<section><b>Mon pointage du jour</b><div><button id="arr">Arrivée</button> <button id="dep" class="gris">Départ</button></div><label>Remarque</label><input id="note" maxlength="200"><button id="dire" class="gris">Envoyer la remarque</button><p id="jour"></p></section>
+<section><b>Mes tâches</b><ul id="taches"></ul></section><section><b>Mes derniers jours</b><ul id="hist"></ul></section>
+<section><details><summary>Changer mon mot de passe</summary><label>Actuel</label><input id="anc" type="password"><label>Nouveau</label><input id="neuf" type="password"><button id="chg">Changer</button></details><button id="sortir" class="gris">Se déconnecter</button></section></div>
+<script type="module">
+import { firebaseConfig } from "./firebase-config.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, setDoc, updateDoc, deleteDoc, query, where, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app = initializeApp(firebaseConfig), auth = getAuth(app);
+const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+const DOMAINES = {
+  "Poulets de chair": ["Alimenter et abreuver", "Relever la mortalité", "Contrôler litière et ventilation", "Vacciner", "Nettoyer et désinfecter"],
+  "Pondeuses": ["Alimenter et abreuver", "Ramasser les œufs", "Relever la mortalité", "Nettoyer les pondoirs", "Vacciner"],
+  "Porcs": ["Alimenter et abreuver", "Nettoyer les loges", "Surveiller les truies et porcelets", "Traiter les animaux malades"],
+  "Petit élevage": ["Alimenter et abreuver", "Nettoyer les cages", "Contrôler la santé", "Noter les naissances"],
+  "Pisciculture": ["Nourrir les poissons", "Contrôler l'eau", "Vider les filtres", "Pêche de contrôle"],
+  "Cultures": ["Arroser", "Désherber", "Surveiller ravageurs et maladies", "Fertiliser", "Récolter"],
+};
+const $ = i => document.getElementById(i);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const maintenant = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString(); };
+const jour = () => maintenant().slice(0, 10), heure = () => maintenant().slice(11, 16);
+const chiffres = t => { const d = String(t).replace(/\D/g, ""); return d.startsWith("241") ? d : "241" + d.replace(/^0/, ""); };
+const email = t => chiffres(t) + "@ouvrier.neoferme.app";
+const info = t => { $("msg").textContent = t; }, echec = e => info("Refusé : " + (e.code || e.message));
+const envoi = p => { info(navigator.onLine ? "Envoi…" : "Enregistré sur le téléphone, envoi au retour du réseau."); p.then(() => info("✅ Enregistré."), echec); };
+$("dom").innerHTML = Object.keys(DOMAINES).map(d => `<option>${d}</option>`).join("");
+let U = null, fiche = null, E = [], T = [], PT = [], arrets = [];
+const ecouter = (nom, champ, op, poser) => arrets.push(onSnapshot(query(collection(db, nom), where(champ, op, U.uid)), s => { poser(s.docs.map(d => ({ id: d.id, ...d.data() }))); dessine(); }, echec));
+const jours = l => [...l].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 14).map(p => `<li>${esc(p.date)} : ${esc(p.arrivee || "?")} → ${esc(p.depart || "?")} ${esc(p.note)}</li>`).join("") || "<li>Aucun pointage.</li>";
+
+function dessine() {
+  if (fiche) {
+    const p = PT.find(x => x.date === jour());
+    $("jour").textContent = p ? "Arrivée : " + (p.arrivee || "—") + " · Départ : " + (p.depart || "—") : "Pas encore pointé.";
+    $("hist").innerHTML = jours(PT);
+    $("taches").innerHTML = [...T].sort((a, b) => (a.etat === "fait") - (b.etat === "fait") || String(a.date).localeCompare(b.date)).slice(0, 30).map(t => `<li>${t.etat === "fait" ? "✅" : "⬜"} ${esc(t.titre)} <small>${esc(t.date)}</small> ${t.etat === "fait" ? "" : `<button data-i="${esc(t.id)}">Fait</button>`}</li>`).join("") || "<li>Aucune tâche.</li>";
+    return;
+  }
+  // Ne pas redessiner pendant une saisie
+  if ($("equipe").contains(document.activeElement)) return;
+  $("equipe").innerHTML = E.map(o => {
+    const p = PT.filter(x => x.uid === o.id), auj = p.find(x => x.date === jour()), t = T.filter(x => (x.partage || []).includes(o.id));
+    const depuis = new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10);
+    return `<article data-i="${esc(o.id)}"><b>${esc(o.nom)}</b> · ${esc(o.fonction)}<br><small>${esc(o.tel)}</small>
+    <p>${auj ? "🟢 Présent : " + esc(auj.arrivee || "—") + " → " + esc(auj.depart || "…") : "⚪ Non pointé aujourd'hui"} · ${p.filter(x => x.date >= depuis).length} jour(s) sur 30</p>
+    <label>Nouvelle tâche</label><input list="l_${esc(o.id)}" maxlength="120" placeholder="Choisir ou écrire"><datalist id="l_${esc(o.id)}">${(DOMAINES[o.fonction] || []).map(x => `<option value="${esc(x)}">`).join("")}</datalist><button data-a="tache">Donner la tâche</button>
+    <details><summary>Tâches (${t.filter(x => x.etat !== "fait").length} à faire)</summary><ul>${t.sort((a, b) => String(b.date).localeCompare(a.date)).slice(0, 30).map(x => `<li>${x.etat === "fait" ? "✅" : "⬜"} ${esc(x.titre)} <small>${esc(x.date)}</small> <button class="gris" data-a="suppr" data-t="${esc(x.id)}">✕</button></li>`).join("")}</ul></details>
+    <details><summary>Présences</summary><ul>${jours(p)}</ul></details><button class="gris" data-a="retirer">Retirer de l'équipe</button></article>`;
+  }).join("") || "<section>Aucun ouvrier pour le moment.</section>";
+}
+
+$("creer").onclick = async () => {
+  const nom = $("nom").value.trim(), tel = $("tel").value.trim(), mdp = $("mdp").value;
+  if (!nom || chiffres(tel).length < 11 || mdp.length < 8) return info("Nom, téléphone et mot de passe de 8 caractères requis.");
+  if (!navigator.onLine) return info("La création d'un compte demande une connexion.");
+  $("creer").disabled = true; info("Création…");
+  try {
+    // Second accès : l'exploitant reste connecté
+    window.sec ||= initializeAuth(initializeApp(firebaseConfig, "ajout"), { persistence: inMemoryPersistence });
+    let c;
+    try { c = await createUserWithEmailAndPassword(window.sec, email(tel), mdp); }
+    catch (e) { if (e.code !== "auth/email-already-in-use") throw e; c = await signInWithEmailAndPassword(window.sec, email(tel), mdp); }
+    const id = c.user.uid; await signOut(window.sec);
+    await setDoc(doc(db, "equipe", id), { uid: U.uid, partage: [id], nom, tel, fonction: $("dom").value });
+    const texte = "Neoferme : " + nom + ", ouvrez " + new URL("equipe.html", location.href).href + "\nTéléphone : " + tel + "\nMot de passe provisoire : " + mdp;
+    $("acces").innerHTML = `<a class="b" target="_blank" rel="noopener" href="https://wa.me/${chiffres(tel)}?text=${encodeURIComponent(texte)}">Envoyer ses accès par WhatsApp</a>`;
+    $("nom").value = $("tel").value = $("mdp").value = ""; info("✅ Compte créé.");
+  } catch (e) { e.code === "auth/email-already-in-use" || e.code === "auth/invalid-credential" ? info("Ce numéro a déjà un compte avec un autre mot de passe.") : echec(e); }
+  $("creer").disabled = false;
+};
+$("equipe").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const bloc = b.closest("article"), id = bloc.dataset.i;
+  if (b.dataset.a === "tache") {
+    const i = bloc.querySelector("input"), titre = i.value.trim(); if (!titre) return info("Écrivez la tâche.");
+    i.value = ""; b.blur();
+    envoi(setDoc(doc(collection(db, "taches")), { uid: U.uid, partage: [id], titre, date: jour(), etat: "afaire" }));
+  }
+  if (b.dataset.a === "suppr") { b.blur(); envoi(deleteDoc(doc(db, "taches", b.dataset.t))); }
+  if (b.dataset.a === "retirer" && confirm("Retirer cet ouvrier ? Il n'aura plus accès à la page Équipe.")) { b.blur(); envoi(deleteDoc(doc(db, "equipe", id))); }
+};
+function pointer(champs) {
+  envoi(setDoc(doc(db, "pointages", U.uid + "_" + jour()), { uid: U.uid, partage: [fiche.uid], nom: fiche.nom, date: jour(), ...champs }, { merge: true }));
+}
+$("arr").onclick = () => PT.some(x => x.date === jour() && x.arrivee) ? info("Arrivée déjà pointée.") : pointer({ arrivee: heure() });
+$("dep").onclick = () => PT.some(x => x.date === jour() && x.arrivee) ? pointer({ depart: heure() }) : info("Pointez d'abord votre arrivée.");
+$("dire").onclick = () => { const n = $("note").value.trim(); if (n) { pointer({ note: n }); $("note").value = ""; } };
+$("taches").onclick = e => { const b = e.target.closest("button"); if (b) envoi(updateDoc(doc(db, "taches", b.dataset.i), { etat: "fait", majLe: jour() })); };
+$("entrer").onclick = () => { info("Connexion…"); signInWithEmailAndPassword(auth, email($("ltel").value), $("lmdp").value).catch(() => info("Téléphone ou mot de passe incorrect, ou pas de réseau.")); };
+$("chg").onclick = async () => {
+  if ($("neuf").value.length < 8) return info("8 caractères minimum.");
+  try { await reauthenticateWithCredential(U, EmailAuthProvider.credential(U.email, $("anc").value)); await updatePassword(U, $("neuf").value); $("anc").value = $("neuf").value = ""; info("✅ Mot de passe changé."); }
+  catch (e) { info("Mot de passe actuel incorrect ou pas de réseau."); }
+};
+$("sortir").onclick = () => signOut(auth);
+onAuthStateChanged(auth, async u => {
+  arrets.forEach(a => a()); arrets = []; U = u; fiche = null; E = []; T = []; PT = [];
+  $("login").hidden = !!u; $("patron").hidden = $("ouvrier").hidden = true;
+  if (!u) return info("Exploitant : connectez-vous dans Neoferme. Ouvrier : connectez-vous ci-dessous.");
+  const estOuvrier = u.email.endsWith("@ouvrier.neoferme.app");
+  if (estOuvrier) {
+    try { fiche = (await getDoc(doc(db, "equipe", u.uid))).data(); } catch (e) {}
+    if (!fiche) { info("Ce compte ne fait plus partie d'une équipe."); $("ouvrier").hidden = false; return; }
+    $("ouvrier").hidden = false; info("Bonjour " + fiche.nom);
+    ecouter("pointages", "uid", "==", l => PT = l); ecouter("taches", "partage", "array-contains", l => T = l);
+  } else {
+    $("patron").hidden = false; info("Connecté : " + u.email);
+    ecouter("equipe", "uid", "==", l => E = l); ecouter("taches", "uid", "==", l => T = l); ecouter("pointages", "partage", "array-contains", l => PT = l);
+  }
+});
+</script></body></html>
