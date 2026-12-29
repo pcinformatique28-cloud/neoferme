@@ -61,7 +61,9 @@ const isStaff = () => STAFF.includes(ROLE);
 
 // ---- données ----
 async function load() {
-  try { EX = (await getDocs(collection(db, "exploitations"))).docs.map(d => ({ id: d.id, ...d.data() })); } catch (e) { EX = []; }
+  const C = collection(db, "exploitations"); let snap;
+  try { snap = await getDocs(C); } catch (e) { try { snap = await getDocs(query(C, sWhere("demo", "==", true))); } catch (x) {} }
+  EX = snap ? snap.docs.map(d => ({ id: d.id, ...d.data() })) : [];
   await pullForum();
   if (!U) { SA = []; return; }
   try { SA = (await getDocs(isStaff() ? collection(db, "saisies") : query(collection(db, "saisies"), sWhere("uid", "==", U.uid)))).docs.map(d => ({ id: d.id, ...d.data() })).filter(s => isStaff() || s.uid === U.uid); } catch (e) { SA = []; }
