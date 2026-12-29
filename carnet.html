@@ -1,0 +1,133 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Carnet de ferme · Neoferme</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0b1f4d">
+<style>
+body{margin:0;font:15px system-ui,sans-serif;background:#f3f5f9;color:#14213d}header{background:#0b1f4d;color:#fff;padding:12px;display:flex;gap:12px}header a{color:#fff;text-decoration:none}
+section{background:#fff;margin:10px;padding:12px;border-radius:14px}label{display:block;font-size:12px;font-weight:700;margin-top:8px}
+input,select,textarea{box-sizing:border-box;width:100%;padding:9px;border:1px solid #ccd;border-radius:9px;font:inherit}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}button{padding:11px;border:0;border-radius:10px;background:#0f766e;color:#fff;font-weight:700}
+.k{background:#eef6f4;border-radius:10px;padding:8px}.k b{display:block;font-size:18px}.sc{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #dde;padding:6px;white-space:nowrap}
+@media print{header,#saisie,.np{display:none!important}body{background:#fff}.sc{overflow:visible}td,th{white-space:normal;font-size:10px}}
+</style></head><body>
+<header><a href="./">← Neoferme</a><b>📒 Carnet de ferme</b></header>
+<section id="msg">Chargement…</section>
+<section id="saisie"><div class="g">
+<div><label>Date</label><input type="date" id="date"></div>
+<div><label>Atelier</label><select id="atelier"><option>Poulets de chair</option><option>Pondeuses</option><option>Porcs</option><option>Petit élevage</option><option>Pisciculture</option><option>Cultures</option></select></div></div>
+<label>Lot, bande ou parcelle</label><input id="lot" placeholder="Ex. Bande 1">
+<div class="g" id="champs"></div><label>Observations</label><textarea id="obs"></textarea>
+<div class="k" id="calc" style="margin:8px 0"></div><button id="save" style="width:100%">Enregistrer</button></section>
+<section><div class="g np"><select id="per"><option value="j">Jour</option><option value="s">Semaine</option><option value="m" selected>Mois</option><option value="t">Tout</option></select><input type="date" id="ref">
+<select id="filtre"></select><label><input type="checkbox" id="arch" style="width:auto"> Voir les archives</label></div>
+<h3 id="titre"></h3><div class="g" id="tot"></div>
+<select id="metr" class="np" style="margin-top:8px"></select><div id="graph"></div><div class="sc" id="tab"></div>
+<div class="g np" style="margin-top:10px"><button id="pdf">🖨️ Imprimer / PDF</button><button id="csv">⬇️ Excel (CSV)</button><button id="wa">📲 WhatsApp</button></div></section>
+<script type="module">
+import * as C from "./firebase-config.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, deleteDoc, query, where, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app = initializeApp(C.default || Object.values(C).find(v => v && v.apiKey) || window.firebaseConfig);
+const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+const $ = i => document.getElementById(i);
+const F = { eff: "Effectif (début)", morts: "Morts", vendus: "Vendus", aliment: "Aliment (kg)", eau: "Eau (L)", oeufs: "Œufs", surface: "Surface (ha)", recolte: "Récolte (kg)", recettes: "Recettes (FCFA)", depenses: "Dépenses (FCFA)" };
+const champs = a => a === "Cultures" ? ["surface", "recolte", "recettes", "depenses"] : ["eff", "morts", "vendus", "aliment", "eau", ...(a === "Pondeuses" ? ["oeufs"] : []), "recettes", "depenses"];
+const n = v => Number(v) || 0, f = v => (Math.round(v * 100) / 100).toLocaleString("fr-FR");
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const jour = d => d.toISOString().slice(0, 10);
+const today = () => { const d = new Date(); return jour(new Date(d - d.getTimezoneOffset() * 60000)); };
+let U = null, D = [], vue = [];
+
+function form() {
+  $("champs").innerHTML = champs($("atelier").value).map(k => `<div><label>${F[k]}</label><input type="number" min="0" step="any" inputmode="decimal" id="f_${k}"></div>`).join("");
+  charger();
+}
+function charger() {
+  const a = $("atelier").value, l = $("lot").value.trim(), d = $("date").value;
+  const meme = D.filter(x => x.atelier === a && x.lot === l).sort((p, q) => p.date.localeCompare(q.date));
+  const e = meme.find(x => x.date === d), av = meme.filter(x => x.date < d).pop();
+  champs(a).forEach(k => $("f_" + k).value = e ? e[k] || "" : k === "eff" && av ? Math.max(0, n(av.eff) - n(av.morts) - n(av.vendus)) : k === "surface" && av ? av.surface || "" : "");
+  $("obs").value = e ? e.obs || "" : "";
+  calc();
+}
+function lire() {
+  const o = { uid: U.uid, date: $("date").value, atelier: $("atelier").value, lot: $("lot").value.trim(), obs: $("obs").value.trim(), archive: false };
+  champs(o.atelier).forEach(k => o[k] = n($("f_" + k).value));
+  return o;
+}
+function calc() {
+  if (!U) return;
+  const o = lire(), r = [`Bénéfice : ${f(n(o.recettes) - n(o.depenses))} FCFA`];
+  if (o.eff) r.push(`Effectif restant : ${f(o.eff - o.morts - o.vendus)}`, `Mortalité : ${f(o.morts / o.eff * 100)} %`, `Aliment : ${f(o.aliment * 1000 / o.eff)} g/tête`);
+  if (o.aliment && o.eau) r.push(`Eau/aliment : ${f(o.eau / o.aliment)}`);
+  if (o.atelier === "Pondeuses" && o.eff) r.push(`Ponte : ${f(o.oeufs / o.eff * 100)} %`);
+  if (o.surface) r.push(`Rendement : ${f(o.recolte / o.surface)} kg/ha`);
+  $("calc").innerHTML = r.join("<br>");
+}
+function bornes() {
+  const p = $("per").value, r = $("ref").value || today(), d = new Date(r + "T00:00:00Z");
+  if (p === "j") return [r, r];
+  if (p === "m") return [r.slice(0, 7) + "-01", r.slice(0, 7) + "-31"];
+  if (p === "t") return ["0000", "9999"];
+  d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); const a = jour(d); d.setUTCDate(d.getUTCDate() + 6); return [a, jour(d)];
+}
+function totaux() {
+  const s = k => vue.reduce((t, x) => t + n(x[k]), 0), lots = {};
+  [...vue].reverse().forEach(x => { if (x.eff) { const k = x.atelier + "|" + x.lot; lots[k] ||= { debut: n(x.eff) }; lots[k].reste = x.eff - n(x.morts) - n(x.vendus); } });
+  const L = Object.values(lots), debut = L.reduce((t, x) => t + x.debut, 0), t = [["Saisies", vue.length]];
+  if (debut) t.push(["Effectif restant", L.reduce((a, x) => a + x.reste, 0)], ["Morts", s("morts")], ["Mortalité %", s("morts") / debut * 100], ["Vendus", s("vendus")], ["Aliment kg", s("aliment")], ["Eau L", s("eau")]);
+  if (s("oeufs")) t.push(["Œufs", s("oeufs")]);
+  if (s("recolte")) t.push(["Récolte kg", s("recolte")]);
+  t.push(["Recettes", s("recettes")], ["Dépenses", s("depenses")], ["Bénéfice", s("recettes") - s("depenses")]);
+  return t;
+}
+function dessine() {
+  const [a, b] = bornes(), flt = $("filtre").value;
+  const noms = [...new Set(D.map(x => x.atelier + (x.lot ? " · " + x.lot : "")))];
+  $("filtre").innerHTML = '<option value="">Tous les ateliers et lots</option>' + noms.map(x => `<option ${x === flt ? "selected" : ""}>${esc(x)}</option>`).join("");
+  vue = D.filter(x => x.date >= a && x.date <= b && !!x.archive === $("arch").checked && (!$("filtre").value || x.atelier + (x.lot ? " · " + x.lot : "") === $("filtre").value)).sort((p, q) => q.date.localeCompare(p.date));
+  $("titre").textContent = $("per").value === "t" ? "Toutes les saisies" : $("per").value === "m" ? "Mois " + a.slice(0, 7) : a === b ? a : "Du " + a + " au " + b;
+  $("tot").innerHTML = totaux().map(([l, v]) => `<div class="k">${l}<b>${f(v)}</b></div>`).join("");
+  const m = $("metr").value, par = {};
+  [...vue].reverse().forEach(x => par[x.date] = (par[x.date] || 0) + n(x[m]));
+  const P = Object.entries(par).slice(-31), max = Math.max(1, ...P.map(p => p[1])), w = 320 / Math.max(P.length, 7);
+  $("graph").innerHTML = P.length ? `<svg viewBox="0 0 320 130" width="100%">${P.map(([d, v], i) => `<rect x="${i * w + 2}" y="${110 - v / max * 95}" width="${w - 4}" height="${v / max * 95}" fill="#0f766e"><title>${d} : ${v}</title></rect>${P.length <= 12 ? `<text x="${i * w + w / 2}" y="124" font-size="9" text-anchor="middle">${d.slice(8)}/${d.slice(5, 7)}</text>` : ""}`).join("")}<text x="2" y="10" font-size="10">max ${f(max)}</text></svg>` : "<p>Aucune saisie sur cette période.</p>";
+  const K = Object.keys(F).filter(k => vue.some(x => x[k]));
+  $("tab").innerHTML = `<table><tr><th>Date</th><th>Atelier / lot</th>${K.map(k => `<th>${F[k]}</th>`).join("")}<th>Observations</th><th class="np">Actions</th></tr>${vue.map(x => `<tr><td>${x.date}</td><td>${esc(x.atelier)} ${esc(x.lot)}</td>${K.map(k => `<td>${x[k] ? f(x[k]) : ""}</td>`).join("")}<td>${esc(x.obs)}</td><td class="np"><button data-a="mod" data-i="${esc(x.id)}">✏️</button> <button data-a="arc" data-i="${esc(x.id)}">🗄️</button> <button data-a="sup" data-i="${esc(x.id)}">🗑️</button></td></tr>`).join("")}</table>`;
+}
+const echec = e => $("msg").textContent = "Refusé : " + e.code + " (règles Firestore publiées ?)";
+const info = t => { $("msg").textContent = t; };
+$("date").value = $("ref").value = today();
+$("metr").innerHTML = Object.entries(F).map(([k, l]) => `<option value="${k}">Graphique : ${l}</option>`).join("");
+$("metr").value = "aliment";
+$("atelier").onchange = form;
+$("date").onchange = $("lot").onchange = charger;
+$("saisie").oninput = e => { if (e.target.type === "number") calc(); };
+["per", "ref", "filtre", "arch", "metr"].forEach(i => $(i).onchange = dessine);
+$("save").onclick = () => {
+  if (!U) return info("Connectez-vous d'abord dans Neoferme.");
+  const o = lire(); if (!o.date) return info("Choisissez une date.");
+  const id = [U.uid, o.date, o.atelier, o.lot].join("_").replace(/[\/\s]+/g, "-");
+  info(navigator.onLine ? "Envoi…" : "Enregistré sur le téléphone, envoi au retour du réseau.");
+  setDoc(doc(db, "carnet", id), o).then(() => info("✅ Enregistré et synchronisé."), echec);
+};
+$("tab").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const x = D.find(d => d.id === b.dataset.i), r = doc(db, "carnet", x.id);
+  if (b.dataset.a === "mod") { $("date").value = x.date; $("atelier").value = x.atelier; $("lot").value = x.lot; form(); scrollTo(0, 0); }
+  if (b.dataset.a === "arc") updateDoc(r, { archive: !x.archive }).catch(echec);
+  if (b.dataset.a === "sup" && confirm("Supprimer cette saisie ?")) deleteDoc(r).catch(echec);
+};
+$("pdf").onclick = () => print();
+$("csv").onclick = () => {
+  const K = ["date", "atelier", "lot", ...Object.keys(F), "obs"];
+  const q = v => { let s = String(v ?? ""); if (/^[=+\-@]/.test(s) && isNaN(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  const txt = "\ufeff" + [K.map(k => q(F[k] || k)).join(";"), ...vue.map(x => K.map(k => q(typeof x[k] === "number" ? String(x[k]).replace(".", ",") : x[k])).join(";"))].join("\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type: "text/csv" })); a.download = "carnet-" + today() + ".csv"; a.click();
+};
+$("wa").onclick = () => open("https://wa.me/?text=" + encodeURIComponent("📒 Carnet de ferme — " + $("titre").textContent + "\n" + totaux().map(([l, v]) => l + " : " + f(v)).join("\n")));
+form(); dessine();
+onAuthStateChanged(getAuth(app), u => {
+  if (!u) return info("Connectez-vous dans Neoferme, puis revenez ici.");
+  U = u; info("Connecté : " + u.email);
+  onSnapshot(query(collection(db, "carnet"), where("uid", "==", u.uid)), s => { const premier = !D.length; D = s.docs.map(d => ({ id: d.id, ...d.data() })); if (premier) charger(); dessine(); }, echec);
+});
+</script></body></html>
