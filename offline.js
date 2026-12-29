@@ -28,12 +28,13 @@ export const wr = p => {
   p.then(() => done(true), e => { console.warn("sync", e && e.code); done(false); bad(); });
   return Promise.race([p, new Promise(r => setTimeout(r, navigator.onLine ? 2500 : 0))]);
 };
-export const addDoc = (c, d) => { const r = FS.doc(c); return wr(FS.setDoc(r, d)).then(() => r); };
-export const setDoc = (...a) => wr(FS.setDoc(...a));
-export const updateDoc = (...a) => wr(FS.updateDoc(...a));
+export const addDoc = (c, d) => { const r = FS.doc(c); return wr(signale(FS.setDoc(r, d), r)).then(() => r); };
+export const setDoc = (...a) => wr(signale(FS.setDoc(...a), a[0]));
+export const updateDoc = (...a) => wr(signale(FS.updateDoc(...a), a[0]));
 export const deleteDoc = (...a) => wr(FS.deleteDoc(...a));
 
 // Lecture : serveur si possible, sinon cache local
 const slow = p => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error("slow")), 6000); p.then(v => { clearTimeout(t); res(v); }, e => { clearTimeout(t); rej(e); }); });
 export const getDocs = q => navigator.onLine ? slow(FS.getDocs(q)).catch(() => FS.getDocsFromCache(q)) : FS.getDocsFromCache(q);
 export const getDoc = r => navigator.onLine ? slow(FS.getDoc(r)).catch(() => FS.getDocFromCache(r)) : FS.getDocFromCache(r);
+function signale(p, r) { p.then(() => dispatchEvent(new CustomEvent("nf-ecrit", { detail: r.path })), () => {}); return p; }
