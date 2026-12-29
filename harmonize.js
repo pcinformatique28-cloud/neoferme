@@ -230,3 +230,118 @@ header>button{width:34px!important}header>#usr{width:40px!important}header>a{mar
   new MutationObserver(tout).observe(document.body, { childList: true, subtree: true });
   tout();
 })();
+
+/* NF-BLOCS : familles, aide par ecran, graphiques, effectifs */
+(() => {
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
+  const btn = (x, f, c) => { const b = el("button", c || "nf-b", x); b.type = "button"; b.onclick = f; return b; };
+  const visiteur = () => !!document.querySelector(`#nav [onclick*="'login'"]`);
+  const aide = cle => {
+    const a = el("a"); a.setAttribute("onclick", "A.go('how')"); document.body.append(a); a.click(); a.remove();
+    document.querySelectorAll(".nfg details").forEach(d => {
+      const t = d.querySelector("summary").textContent;
+      if (visiteur() && !/Démarrer|Accueil|Forum/.test(t)) d.remove();
+      else if (cle && t.includes(cle)) { d.open = true; d.scrollIntoView(); }
+    });
+  };
+  const BLOCS = [["a", "🌽 Agriculture", "Exploitations"], ["e", "🐔 Élevage", "Exploitations"], ["s", "📊 Suivi", "National"], ["x", "⚙️ Actions et compte", "Démarrer"]];
+  const blocs = () => {
+    const tl = document.getElementById("tl");
+    if (!tl) return;
+    const libres = [...tl.children].filter(t => t.classList.contains("tile"));
+    if (!libres.length || libres.some(t => !t.dataset.f)) return;
+    const g = BLOCS.map(([k, titre, cle]) => {
+      const s = el("section", "nf-bloc nf-" + k), grille = el("div", "nf-grille");
+      s.append(el("h3", "", titre), grille, btn("❓ Comment ça fonctionne", () => aide(cle)));
+      return [k, s, grille];
+    });
+    libres.forEach(t => { const k = t.dataset.sec || (/[sr]/.test(t.dataset.f) ? "s" : "x"); g.find(b => b[0] === k)[2].append(t); });
+    tl.replaceChildren(...g.filter(b => b[2].children.length).map(b => b[1]));
+  };
+  const PAGE = { carnet: "Saisie", stock: "Stock", bandes: "Bandes", equipe: "Équipe", ventes: "Devis", documents: "Documents", rapports: "Rapports", messages: "Réseau" };
+  const TITRES = [[/administration/i, "Administration"], [/saisie du jour/i, "Saisie"], [/exploitation/i, "Exploitations"], [/notifications/i, "Notifications"], [/profil/i, "Mon profil"], [/lot|traçab/i, "Traçabilité"], [/forum/i, "Forum"], [/réseau/i, "Réseau"], [/national|mortalité/i, "National"]];
+  const aideEcran = () => {
+    const page = location.pathname.split("/").pop().replace(".html", "");
+    const m = document.getElementById("main") || document.querySelector("main") || document.body;
+    if (m.querySelector(".nf-ici") || document.getElementById("tl")) return;
+    const h = m.querySelector("h3, h2");
+    const cle = PAGE[page] || TITRES.find(t => h && t[0].test(h.textContent))?.[1];
+    if (cle) m.prepend(btn("❓ Comment ça fonctionne : " + cle, () => aide(cle), "nf-b nf-ici"));
+  };
+  const COUL = ["#15803d", "#b45309", "#1d4ed8", "#7e22ce", "#c62828", "#0e7490", "#ca8a04", "#475569", "#db2777", "#65a30d"];
+  const nb = s => parseFloat(String(s).replace(/\s/g, "").replace(",", "."));
+  const cercle = (boite, data) => {
+    const total = data.reduce((s, d) => s + d[1], 0);
+    const sig = JSON.stringify(data);
+    if (boite.dataset.sig === sig) return;
+    boite.dataset.sig = sig;
+    let a = 0;
+    const parts = data.map((d, i) => { const de = a; a += total ? d[1] / total * 100 : 0; return `${COUL[i % 10]} ${de}% ${a}%`; });
+    const rond = el("div", "nf-rond"); rond.style.background = total ? `conic-gradient(${parts})` : "#ddd";
+    const l = el("ul");
+    data.forEach((d, i) => { const li = el("li", "", `${d[0]} : ${+d[1].toFixed(1)} (${total ? (d[1] / total * 100).toFixed(1) : 0} %)`); li.style.color = COUL[i % 10]; l.append(li); });
+    boite.replaceChildren(rond, el("b", "", "Total : " + +total.toFixed(1)), l);
+  };
+  const tableaux = () => document.querySelectorAll("table").forEach(t => {
+    if (!t.parentElement.classList.contains("nf-defile")) { const w = el("div", "nf-defile"); t.before(w); w.append(t); }
+    const tetes = [...t.querySelectorAll("th")].map(h => h.textContent);
+    const lignes = [...t.querySelectorAll("tr")].filter(r => !r.querySelector("th") && !r.classList.contains("tot") && !r.classList.contains("nf-non"));
+    const cols = tetes.map((n, i) => [n, i]).filter(([n, i]) => i && !n.includes("%") && lignes.length && lignes.every(r => !isNaN(nb(r.cells[i]?.textContent || "x"))));
+    if (!cols.length) return;
+    let z = t._nf;
+    if (!z || !z.isConnected) {
+      z = t._nf = el("div", "nf-graph");
+      const s = el("select"), c = el("div");
+      cols.forEach(([n, i]) => { const o = el("option", "", "Part par : " + n); o.value = i; s.append(o); });
+      s.onchange = tout; z.append(s, c); t.parentElement.after(z);
+    }
+    const i = +z.firstChild.value;
+    cercle(z.lastChild, lignes.map(r => [r.cells[0].firstChild?.textContent.trim() || r.cells[0].textContent, nb(r.cells[i]?.textContent) || 0]));
+  });
+  const listes = () => {
+    const g = new Map();
+    document.querySelectorAll(".row, article").forEach(r => {
+      if (r.closest("#drawer, #rs, .nfg") || r.classList.contains("nf-non")) return;
+      if (!g.has(r.parentElement)) g.set(r.parentElement, []);
+      g.get(r.parentElement).push(r);
+    });
+    g.forEach((rows, p) => {
+      const n = {};
+      rows.forEach(r => { const k = (r.querySelector("small")?.textContent || r.querySelector("h2,h3,b,strong")?.textContent || "Autre").split("·")[0].trim().slice(0, 30); n[k] = (n[k] || 0) + 1; });
+      if (!p._nfl || !p._nfl.isConnected) { if (rows.length < 2) return; p._nfl = el("div", "nf-graph"); p.append(p._nfl); }
+      cercle(p._nfl, Object.entries(n));
+    });
+  };
+  const effectifs = () => {
+    const bloc = document.getElementById("print");
+    if (!bloc || document.querySelector(".nf-eff")) return;
+    const t = [...bloc.querySelectorAll("table")].find(t => /Nom/.test(t.rows[0].textContent) && /Eff/.test(t.rows[0].textContent));
+    if (!t) return;
+    const data = [...t.rows].slice(1).map(r => [r.cells[0].firstChild.textContent.trim(), r.cells[1].textContent, r.cells[2].textContent, nb(r.cells[3].textContent) || 0, nb(r.cells[4].textContent) || 0]);
+    const c = el("div", "card nf-eff"), s = el("select"), res = el("p"), arch = el("div");
+    s.append(el("option", "", "Toutes les exploitations (total)"));
+    data.forEach(d => s.append(el("option", "", d[0])));
+    const choix = () => s.selectedIndex ? [data[s.selectedIndex - 1]] : data;
+    const texte = () => `Neoferme, effectifs du ${new Date().toLocaleDateString("fr-FR")}\n` + choix().map(d => `${d[0]} (${d[1]}, ${d[2]}) : ${d[3]}, mortalité ${d[4]} %`).join("\n") + `\nTotal : ${choix().reduce((a, d) => a + d[3], 0)}`;
+    const maj = () => res.textContent = texte();
+    const lire = () => { try { return JSON.parse(localStorage.nfArch || "[]"); } catch (e) { return []; } };
+    const voir = () => arch.replaceChildren(...lire().map(x => { const d = el("details"); d.append(el("summary", "", "Archive du " + x.date), el("pre", "", x.texte)); return d; }));
+    s.onchange = maj;
+    c.append(el("h3", "", "👥 Gestion des effectifs"), s, res,
+      btn("💾 Enregistrer (Excel)", () => { const a = el("a"); a.href = URL.createObjectURL(new Blob(["\ufeffNom;Catégorie;Lieu;Effectif;Mortalité %\n" + choix().map(d => d.join(";")).join("\n")], { type: "text/csv" })); a.download = "effectifs.csv"; a.click(); }),
+      btn("🖨️ Imprimer", () => { const w = window.open(""); if (!w) return; const p = w.document.createElement("pre"); p.textContent = texte(); w.document.body.append(p); w.print(); }),
+      btn("📲 Envoyer", () => navigator.share ? navigator.share({ text: texte() }).catch(() => {}) : window.open("https://wa.me/?text=" + encodeURIComponent(texte()))),
+      btn("🗄️ Archiver", () => { localStorage.nfArch = JSON.stringify([{ date: new Date().toLocaleString("fr-FR"), texte: texte() }, ...lire()].slice(0, 30)); voir(); }),
+      el("small", "", "Les archives restent sur ce téléphone."), arch);
+    bloc.before(c); maj(); voir();
+  };
+  const tout = () => { blocs(); aideEcran(); effectifs(); tableaux(); listes(); };
+  const st = el("style");
+  st.textContent = `#main{overflow-x:hidden}#print{max-width:calc(100% - 20px);overflow:hidden;box-sizing:border-box}.nf-defile{max-width:100%;overflow-x:auto}#print table{font-size:11px;width:100%}#print td,#print th{padding:4px 2px!important;overflow-wrap:anywhere}
+.tiles#tl{display:block!important}.nf-bloc{border:3px solid var(--k);border-radius:16px;background:#fffc;padding:8px;margin-bottom:12px}.nf-bloc h3{margin:0 0 8px;padding:8px;border-radius:10px;background:var(--k);color:#fff;text-align:center}.nf-grille{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}.nf-a{--k:#15803d}.nf-e{--k:#b45309}.nf-s{--k:#c2570c}.nf-x{--k:#475569}
+.nf-b{display:block;width:100%;box-sizing:border-box;margin:6px 0;padding:11px;border:0;border-radius:12px;background:#0b1f4d;color:#fff;font-weight:800}.nf-graph{text-align:center;margin:10px 0}.nf-graph select,.nf-eff select{width:100%;padding:10px;font-size:16px}.nf-rond{width:150px;height:150px;border-radius:50%;margin:10px auto}.nf-graph ul{list-style:none;padding:0;text-align:left;font-weight:700;font-size:13px}.nf-eff p,.nf-eff pre{white-space:pre-wrap;text-align:left;max-height:220px;overflow:auto}#drawer .dp>a.nf-cache{display:none!important}`;
+  document.head.append(st);
+  let t; new MutationObserver(() => { clearTimeout(t); t = setTimeout(tout, 150); }).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener("input", () => setTimeout(tout, 100));
+  tout();
+})();
