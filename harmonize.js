@@ -69,3 +69,67 @@ header>button{width:34px!important}header>#usr{width:40px!important}header>a{mar
   style.textContent = css;
   document.head.appendChild(style);
 })();
+
+/* NF-AMELIO : couleurs, exemples, menu court, bouton Fermer */
+(() => {
+  const EX = { nom: "MBOULOU", prenom: "Étienne", nationalite: "Gabonaise", experience: "5", tel: "+241 06 00 00 00", whatsapp: "+241 06 00 00 00", email: "etienne@example.org",
+    rville: "Oyem", rquartier: "Ngouéma", adresse: "Près du marché", bio: "Éleveur de poulets depuis 5 ans.", xn: "Ferme Les Cocotiers", effectif: "500", surface: "1,5", prod: "1200",
+    batiments: "2", souche: "Cobb 500", truies: "10", race: "N'Dama", paturage: "4", bassins: "3", eau: "600", cages: "20", cultures: "Tomate, piment, gombo", arbres: "80",
+    coop: "Coopérative Espoir", membres: "8", dist: "12", certif: "Aucun", pluvio: "1800", temp: "26", risques: "Inondations en novembre", duree: "4", cycles: "3",
+    mensuel: "Janvier : semis. Avril : récolte.", trimestriel: "T1 : préparation. T2 : entretien.", annuel: "2 campagnes dans l'année", ln: "Lot trié et pesé" };
+  const PAR_LIBELLE = [[/alerte/i, "10"], [/quantit/i, "50"], [/e-?mail/i, "nom@example.org"], [/t[ée]l[ée]phone|whatsapp/i, "+241 06 00 00 00"], [/prix|montant/i, "2500"],
+    [/client/i, "Mme Obame"], [/effectif/i, "500"], [/mort/i, "2"], [/aliment/i, "25"], [/nom/i, "Ex. : MBOULOU Étienne"], [/note|remarque|observation/i, "RAS, animaux en forme"]];
+  const exemples = () => document.querySelectorAll("input, textarea").forEach(i => {
+    if (i.placeholder || /checkbox|radio|file|date|month|week|time|range|hidden|color|password|button|submit/.test(i.type)) return;
+    const lab = (i.closest("label") || i.previousElementSibling)?.textContent || i.getAttribute("aria-label") || "";
+    const v = EX[i.dataset.k] || EX[i.id] || PAR_LIBELLE.find(r => r[0].test(lab))?.[1];
+    if (v) i.placeholder = /^Ex/.test(v) ? v : "Ex. : " + v;
+  });
+  const couleurs = () => {
+    document.querySelectorAll(".tiles .tile:not([data-sec]), .row:not([data-sec]), .blk:not([data-sec])").forEach(el => {
+      const t = el.classList.contains("blk") ? el.querySelector("h4")?.textContent || "" : el.textContent;
+      if (/élevage|animal/i.test(t)) el.dataset.sec = "e";
+      else if (/agricult|agricole|cultivée|rendement/i.test(t)) el.dataset.sec = "a";
+    });
+    const s = document.getElementById("sec"), b = s?.closest(".blk");
+    if (b) b.dataset.sec = s.value === "Élevage" ? "e" : "a";
+  };
+  const menu = () => {
+    const dp = document.querySelector("#drawer .dp");
+    if (!dp || !dp.querySelector(".me")) return;
+    dp.querySelectorAll("a").forEach(a => { if (/go\('(home|saisie|fermes|national|trace|forum|reseau)'\)/.test(a.getAttribute("onclick") || "")) a.classList.add("nf-hors"); });
+    const al = dp.querySelector("a.al-t"), hr = dp.querySelector('h4[data-f="r"]');
+    if (al && hr && hr.nextElementSibling !== al) dp.insertBefore(hr, al);
+    dp.querySelectorAll("h4").forEach(h => {
+      const liens = [];
+      for (let n = h.nextElementSibling; n && n.tagName !== "H4"; n = n.nextElementSibling) if (n.tagName === "A" && n.dataset.f === h.dataset.f && !n.classList.contains("al-t")) liens.push(n);
+      if (h.dataset.f === "r") return;
+      h.classList.toggle("nf-hors", !liens.some(a => !a.classList.contains("nf-hors")));
+      if (!h.dataset.acc) {
+        h.dataset.acc = h.dataset.f === "p" ? "ouvert" : "ferme";
+        h.onclick = () => { h.dataset.acc = h.dataset.acc === "ouvert" ? "ferme" : "ouvert"; menu(); };
+      }
+      liens.forEach(a => a.classList.toggle("nf-cache", h.dataset.acc === "ferme"));
+    });
+  };
+  const fermer = () => {
+    const m = document.getElementById("main");
+    if (!m || !m.querySelector('[onclick="A.psave()"]') || m.querySelector(".nf-fermer")) return;
+    m.insertAdjacentHTML("beforeend", '<button class="b n nf-fermer" style="width:calc(100% - 20px);margin:10px" onclick="A.go(\'home\')">✖ Fermer</button>');
+  };
+  const demarrer = () => {
+    const st = document.createElement("style");
+    st.textContent = `[data-sec="e"]{--s:#b45309}[data-sec="a"]{--s:#15803d}
+.tiles .tile[data-sec]{background:var(--s)!important;color:#fff!important;border:3px solid #fff!important}.tiles .tile[data-sec] *{color:#fff!important}
+.tiles .tile[data-sec="e"]::after{content:"🐔🐄🐐🐖🐟"}.tiles .tile[data-sec="a"]::after{content:"🌽🍠🍌🥬🥜"}
+.blk[data-sec],.row[data-sec]{border:3px solid var(--s)!important;border-radius:12px;padding:8px}.blk[data-sec] h4{color:var(--s)!important}
+.blk[data-sec="e"] h4::after{content:" 🐔🐄🐐🐖🐟"}.blk[data-sec="a"] h4::after{content:" 🌽🍠🍌🥬🥜"}
+.dp>h4[data-acc]{cursor:pointer;padding:10px 0}.dp>h4[data-acc="ferme"]::after{content:" ▸"}.dp>h4[data-acc="ouvert"]::after{content:" ▾"}
+.dp>a.nf-cache,.dp>a.nf-hors,.dp>h4.nf-hors{display:none!important}`;
+    document.head.appendChild(st);
+    const tout = () => { exemples(); couleurs(); menu(); fermer(); };
+    new MutationObserver(tout).observe(document.body, { childList: true, subtree: true });
+    tout();
+  };
+  document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", demarrer) : demarrer();
+})();
