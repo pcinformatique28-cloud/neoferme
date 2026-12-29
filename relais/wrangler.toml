@@ -1,0 +1,7 @@
+name = "neoferme-relais"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+[[d1_databases]]
+binding = "DB"
+database_name = "neoferme-push"
+database_id = "83643914-9b46-4364-a99f-b7d251c50c13"
