@@ -1,0 +1,84 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stock · Neoferme</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0b1f4d">
+<style>
+body{margin:0;font:15px system-ui,sans-serif;background:#f3f5f9;color:#14213d}header{background:#0b1f4d;color:#fff;padding:12px;display:flex;gap:12px}header a{color:#fff;text-decoration:none}
+section,article{background:#fff;margin:10px;padding:12px;border-radius:14px}article.bas{border:2px solid #c62828}label{display:block;font-size:12px;font-weight:700;margin-top:8px}
+input,select{box-sizing:border-box;width:100%;padding:9px;border:1px solid #ccd;border-radius:9px;font:inherit}.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{padding:11px;border:0;border-radius:10px;background:#0f766e;color:#fff;font-weight:700}article b.q{font-size:24px;display:block}.al{color:#c62828;font-weight:700}li{font-size:13px}li button{padding:2px 8px;background:#94a3b8}
+</style></head><body>
+<header><a href="./">← Neoferme</a><b>📦 Stock</b><a href="carnet.html">📒 Carnet</a></header>
+<section id="msg" role="status">Chargement…</section><section id="alertes" class="al" hidden></section>
+<section><details><summary><b>+ Nouvel article</b></summary>
+<label>Nom</label><input id="nom" maxlength="60" placeholder="Ex. Aliment démarrage">
+<div class="g"><div><label>Catégorie</label><select id="cat"><option>Aliment</option><option>Vaccin</option><option>Médicament</option><option>Semence</option><option>Engrais</option><option>Autre</option></select></div>
+<div><label>Unité</label><select id="unite"><option>kg</option><option>sac</option><option>dose</option><option>flacon</option><option>L</option><option>unité</option></select></div>
+<div><label>Quantité de départ</label><input id="depart" type="number" min="0" step="any" inputmode="decimal"></div><div><label>Alerte à partir de</label><input id="seuil" type="number" min="0" step="any" inputmode="decimal"></div></div>
+<label>Déduire l'aliment saisi au carnet pour</label><select id="atelier"><option value="">Ne pas déduire</option><option>Poulets de chair</option><option>Pondeuses</option><option>Porcs</option><option>Petit élevage</option><option>Pisciculture</option></select>
+<button id="creer" style="width:100%;margin-top:10px">Ajouter au stock</button></details></section>
+<div id="liste"></div>
+<script type="module">
+import { firebaseConfig } from "./firebase-config.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, deleteDoc, query, where, onSnapshot, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app = initializeApp(firebaseConfig);
+const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+const $ = i => document.getElementById(i), n = v => Number(v) || 0, f = v => (Math.round(v * 100) / 100).toLocaleString("fr-FR");
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const jour = (recul = 0) => { const d = new Date(); d.setDate(d.getDate() - recul); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const info = t => { $("msg").textContent = t; }, echec = e => info("Refusé : " + e.code);
+const envoi = p => { info(navigator.onLine ? "Envoi…" : "Enregistré sur le téléphone, envoi au retour du réseau."); p.then(() => info("✅ Enregistré."), echec); };
+let U = null, S = [], C = [];
+
+function etat(a) {
+  const mvt = (a.mouvements || []).reduce((t, m) => t + n(m.q), 0);
+  const carnet = a.atelier ? C.filter(x => x.atelier === a.atelier && x.date >= a.depuis) : [];
+  const conso = carnet.reduce((t, x) => t + n(x.aliment), 0), reste = mvt - conso;
+  const recent = carnet.filter(x => x.date >= jour(6) && n(x.aliment) > 0);
+  const jours = new Set(recent.map(x => x.date)).size, parJour = jours ? recent.reduce((t, x) => t + n(x.aliment), 0) / jours : 0;
+  const autonomie = parJour ? Math.max(0, Math.floor(reste / parJour)) : null;
+  return { reste, conso, autonomie, bas: reste <= n(a.seuil) || (autonomie !== null && autonomie <= 3) };
+}
+function dessine() {
+  const actifs = S.filter(a => !a.archive).map(a => ({ ...a, e: etat(a) })).sort((x, y) => y.e.bas - x.e.bas || x.nom.localeCompare(y.nom));
+  const bas = actifs.filter(a => a.e.bas);
+  $("alertes").hidden = !bas.length;
+  $("alertes").textContent = "⚠️ Rupture proche : " + bas.map(a => a.nom).join(", ");
+  // Ne pas redessiner pendant une saisie
+  if ($("liste").contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+  $("liste").innerHTML = actifs.map(a => `<article class="${a.e.bas ? "bas" : ""}" data-i="${esc(a.id)}"><b>${esc(a.nom)}</b> · ${esc(a.cat)}
+  <b class="q">${f(a.e.reste)} ${esc(a.unite)}</b>${a.atelier ? `<small>Carnet (${esc(a.atelier)}) : ${f(a.e.conso)} kg consommés${a.e.autonomie !== null ? " · environ " + a.e.autonomie + " jour(s) restant(s)" : ""}</small>` : ""}
+  <div class="g"><input type="number" min="0" step="any" inputmode="decimal" placeholder="Quantité" aria-label="Quantité"><input placeholder="Note" maxlength="80" aria-label="Note"><button data-a="in">➕ Entrée</button><button data-a="out" style="background:#b45309">➖ Sortie</button></div>
+  <details><summary>Historique</summary><ul>${[...(a.mouvements || [])].sort((x, y) => y.t - x.t).slice(0, 20).map(m => `<li>${esc(m.d)} : ${m.q > 0 ? "+" : ""}${f(m.q)} ${esc(m.note)} <button data-a="annuler" data-t="${n(m.t)}">✕</button></li>`).join("")}</ul><button data-a="arc" style="background:#64748b">Archiver</button> <button data-a="sup" style="background:#c62828">Supprimer</button></details></article>`).join("") || "<section>Aucun article pour le moment.</section>";
+}
+$("creer").onclick = () => {
+  if (!U) return info("Connectez-vous d'abord dans Neoferme.");
+  const nom = $("nom").value.trim(), atelier = $("atelier").value;
+  if (!nom) return info("Saisissez le nom de l'article.");
+  if (atelier && S.some(a => !a.archive && a.atelier === atelier)) return info("Un article déduit déjà l'aliment de cet atelier.");
+  if (atelier && $("unite").value !== "kg") return info("La déduction du carnet demande l'unité kg.");
+  const q = n($("depart").value);
+  envoi(setDoc(doc(collection(db, "stock")), { uid: U.uid, nom, cat: $("cat").value, unite: $("unite").value, seuil: n($("seuil").value), atelier, depuis: jour(), archive: false, mouvements: q ? [{ t: Date.now(), d: jour(), q, note: "Départ" }] : [] }));
+  $("nom").value = $("depart").value = $("seuil").value = "";
+};
+$("liste").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const bloc = b.closest("article"), a = S.find(x => x.id === bloc.dataset.i), r = doc(db, "stock", a.id), act = b.dataset.a;
+  if (act === "in" || act === "out") {
+    const [q, note] = bloc.querySelectorAll("input");
+    if (!(n(q.value) > 0)) return info("Saisissez une quantité.");
+    if (act === "out" && n(q.value) > etat(a).reste) return info("Stock insuffisant.");
+    const m = { t: Date.now(), d: jour(), q: (act === "in" ? 1 : -1) * n(q.value), note: note.value.trim() };
+    b.blur(); q.value = note.value = "";
+    envoi(updateDoc(r, { mouvements: arrayUnion(m) }));
+  }
+  if (act === "annuler" && confirm("Annuler ce mouvement ?")) envoi(updateDoc(r, { mouvements: arrayRemove(a.mouvements.find(m => m.t === n(b.dataset.t))) }));
+  if (act === "arc") envoi(updateDoc(r, { archive: true }));
+  if (act === "sup" && confirm("Supprimer cet article et son historique ?")) envoi(deleteDoc(r));
+};
+onAuthStateChanged(getAuth(app), u => {
+  if (!u) return info("Connectez-vous dans Neoferme, puis revenez ici.");
+  U = u; info("Connecté : " + u.email);
+  const suivre = (nom, poser) => onSnapshot(query(collection(db, nom), where("uid", "==", u.uid)), s => { poser(s.docs.map(d => ({ id: d.id, ...d.data() }))); dessine(); }, echec);
+  suivre("stock", l => S = l); suivre("carnet", l => C = l);
+});
+</script></body></html>
