@@ -20,6 +20,8 @@ const CLOUD = { name: "zbof0xbh", preset: "neoferme_forum" };
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const sid = s => String(s ?? "").replace(/['"\\<>&`\r\n]/g, "");
+const src = s => /^(data:|https:\/\/|blob:)/.test(s) ? sid(s) : "";
 const STAFF = ["admin", "ministere", "technicien"];
 let U = null, UN = "", NOM = "", UP = "", UPF = {}, ROLE = "eleveur", EX = [], SA = [], view = "home", cur = null, mode = "login", map;
 const A = window.A = {};
@@ -195,7 +197,7 @@ A.filt = k => {
 A.focus = id => { const m = MK[id]; if (m && map) { $("#map").scrollIntoView({ behavior: "smooth" }); map.setView(m.getLatLng(), 13); m.openPopup(); } };
 const pos = e => U && (isStaff() || e.uid === U.uid) ? [e.lat, e.lng] : [+e.lat.toFixed(2), +e.lng.toFixed(2)];
 const mkr = e => L.circleMarker(pos(e), { radius: 8, color: "#fff", weight: 2, fillColor: status(e), fillOpacity: .95 })
-  .bindPopup(`<b>${esc(e.nom)}</b> ${dem(e)}<br>${esc(e.categorie)} · ${esc(e.ville)}<br><a href="#" onclick="A.go('fiche','${e.id}');return false">${U ? "Voir la fiche" : "Se connecter pour voir la fiche"}</a>`);
+  .bindPopup(`<b>${esc(e.nom)}</b> ${dem(e)}<br>${esc(e.categorie)} · ${esc(e.ville)}<br><a href="#" onclick="A.go('fiche','${sid(e.id)}');return false">${U ? "Voir la fiche" : "Se connecter pour voir la fiche"}</a>`);
 function refreshHome() {
   const fl = EX.filter(match), on = F.q || nF(), pts = fl.filter(e => e.lat);
   if (map && ML) {
@@ -203,7 +205,7 @@ function refreshHome() {
     if (on && pts.length) map.fitBounds(pts.map(e => [e.lat, e.lng]), { maxZoom: 11, padding: [30, 30] }); else if (!on) map.setView([-0.8, 11.6], 6);
   }
   $("#tl").innerHTML = tilesV(); $("#fb").textContent = nF() || "";
-  $("#rs").innerHTML = on ? `<div class="card"><b>${fl.length} résultat(s)</b>${fl.slice(0, 8).map(e => `<div class="row" onclick="A.focus('${e.id}')"><b>${esc(e.nom)} ${dem(e)}</b><small>${esc(e.categorie)} · ${esc(e.ville)} (${esc(e.province)})${U ? " · " + mort(e).toFixed(1) + " %" : ""}</small></div>`).join("")}${fl.length > 8 ? `<p class="mut">+ ${fl.length - 8} autres : affinez la recherche</p>` : ""}${fl.length ? "" : "<p class='mut'>Aucun résultat.</p>"}</div>` : "";
+  $("#rs").innerHTML = on ? `<div class="card"><b>${fl.length} résultat(s)</b>${fl.slice(0, 8).map(e => `<div class="row" onclick="A.focus('${sid(e.id)}')"><b>${esc(e.nom)} ${dem(e)}</b><small>${esc(e.categorie)} · ${esc(e.ville)} (${esc(e.province)})${U ? " · " + mort(e).toFixed(1) + " %" : ""}</small></div>`).join("")}${fl.length > 8 ? `<p class="mut">+ ${fl.length - 8} autres : affinez la recherche</p>` : ""}${fl.length ? "" : "<p class='mut'>Aucun résultat.</p>"}</div>` : "";
 }
 function initMap() {
   if (!window.L || !$("#map")) return;
@@ -218,7 +220,7 @@ function initMap() {
 // ---- exploitations ----
 const fermesV = () => { const l = isStaff() ? EX : EX.filter(e => e.uid === U.uid);
   return `<div class="card"><h3>${isStaff() ? "Toutes les exploitations" : "Mes exploitations"}</h3><button class="b g" onclick="A.go('nouveau')">➕ Ajouter une exploitation</button>
-${l.map(e => `<div class="row" onclick="A.go('fiche','${e.id}')"><b>${esc(e.nom)} ${dem(e)}</b><small>${esc(e.secteur)} · ${esc(e.categorie)} · ${esc(e.ville)} (${esc(e.province)})</small></div>`).join("") || "<p class='mut'>Aucune exploitation enregistrée.</p>"}</div>`; };
+${l.map(e => `<div class="row" onclick="A.go('fiche','${sid(e.id)}')"><b>${esc(e.nom)} ${dem(e)}</b><small>${esc(e.secteur)} · ${esc(e.categorie)} · ${esc(e.ville)} (${esc(e.province)})</small></div>`).join("") || "<p class='mut'>Aucune exploitation enregistrée.</p>"}</div>`; };
 // ---- formulaires enrichis ----
 const MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
 const FEX = [["nom", "Nom"], ["prenom", "Prénom(s)"], ["sexe", "Sexe", ["Homme", "Femme"]], ["naissance", "Date de naissance", "date"], ["nationalite", "Nationalité"],
@@ -286,16 +288,16 @@ function ficheV() {
   const url = location.origin + location.pathname + "#lot=" + e.id;
   return `<div class="card" id="print"><h3>${esc(e.nom)} ${dem(e)}</h3><p>${esc(e.secteur)} · ${esc(e.categorie)}</p>
 <p>📍 ${esc([e.village, e.quartier, e.ville, e.province].filter(Boolean).join(", "))}<br>GPS : ${e.lat?.toFixed?.(4)}, ${e.lng?.toFixed?.(4)}</p>
-<p>Effectif : ${e.effectif || "–"} · Surface : ${e.surface || 0} ha · Production : ${e.production || 0} kg/an · Mortalité : ${mort(e).toFixed(1)} %</p>
+<p>Effectif : ${esc(e.effectif || "–")} · Surface : ${esc(e.surface || 0)} ha · Production : ${esc(e.production || 0)} kg/an · Mortalité : ${mort(e).toFixed(1)} %</p>
 ${Object.keys(e.details || {}).length ? `<div class="blk"><h4>Détails de production</h4>${Object.entries(e.details).map(([k, v]) => `<div class="kv"><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("")}</div>` : ""}${sub("👤 Exploitant", FEX, e.exploitant, isStaff() || e.uid === U.uid ? [] : ["tel", "whatsapp", "email", "adresse", "naissance"])}${sub("🌳 Zone et organisation", FZO, e.zone)}${sub("🌦️ Climat local", FCL, e.climat)}${sub("🗓️ Chronologie", FCH, e.chrono)}<p class="mut">Code traçabilité : <b>${e.id}</b></p>
 <img alt="QR" src="https://api.qrserver.com/v1/create-qr-code/?size=130x130&data=${encodeURIComponent(url)}"></div>
-<div class="card noprint"><button class="b n" onclick="A.go('membre','${e.profilId || e.uid}')">👤 Profil du propriétaire</button><button class="b g" onclick="print()">🖨️ Imprimer / PDF</button>${e.uid === U.uid || ROLE === "admin" ? `<button class="b r" onclick="A.del('${e.id}')">Supprimer</button>` : ""}</div>`;
+<div class="card noprint"><button class="b n" onclick="A.go('membre','${sid(e.profilId || e.uid)}')">👤 Profil du propriétaire</button><button class="b g" onclick="print()">🖨️ Imprimer / PDF</button>${e.uid === U.uid || ROLE === "admin" ? `<button class="b r" onclick="A.del('${sid(e.id)}')">Supprimer</button>` : ""}</div>`;
 }
 A.del = async id => { if (confirm("Supprimer cette exploitation ?")) { await deleteDoc(doc(db, "exploitations", id)); await load(); A.go("fermes"); } };
 
 // ---- saisie ----
 const saisieV = () => { const l = EX.filter(e => e.uid === U.uid && !e.demo);
-  return `<div class="card"><h3>Saisie du jour</h3>${l.length ? `<label>Exploitation<select id="sx">${l.map(e => `<option value="${e.id}">${esc(e.nom)}</option>`).join("")}</select></label>
+  return `<div class="card"><h3>Saisie du jour</h3>${l.length ? `<label>Exploitation<select id="sx">${l.map(e => `<option value="${sid(e.id)}">${esc(e.nom)}</option>`).join("")}</select></label>
 <label>Date<input id="sd" type="date" value="${new Date().toISOString().slice(0, 10)}"></label><label>Morts / pertes<input id="sm" type="number" value="0"></label>
 <label>Aliment / intrants (kg)<input id="sa" type="number" value="0"></label><label>Vaccins / traitements<input id="sv"></label><button class="b g" onclick="A.saisie()">Enregistrer</button><p id="msg" class="err"></p>`
     : `<p class="mut">Ajoutez d'abord une exploitation.</p><button class="b g" onclick="A.go('nouveau')">➕ Ajouter</button>`}</div>`; };
@@ -311,7 +313,7 @@ async function lotsLoad() { const out = []; try { const s = await getDocs(collec
 function lotsV() {
   setTimeout(() => A.lotsFill(), 0);
   const l = EX.filter(e => e.uid === U.uid && !e.demo);
-  return `<div class="card"><h3>🏷️ Créer un lot</h3>${l.length ? `<label>Exploitation<select id="lx">${l.map(e => `<option value="${e.id}">${esc(e.nom)}</option>`).join("")}</select></label>
+  return `<div class="card"><h3>🏷️ Créer un lot</h3>${l.length ? `<label>Exploitation<select id="lx">${l.map(e => `<option value="${sid(e.id)}">${esc(e.nom)}</option>`).join("")}</select></label>
 <label>Produit<input id="lp" placeholder="Ex. poulets, ananas, miel"></label>
 <label>Quantité<input id="lq" type="number" value="0"></label>
 <label>Unité<select id="lu"><option>kg</option><option>pièces</option><option>litres</option><option>sacs</option><option>caisses</option></select></label>
@@ -322,7 +324,7 @@ function lotsV() {
 A.lotsFill = async () => {
   const b = $("#lotl"); if (!b) return;
   const mine = (await lotsLoad()).filter(l => l.uid === U.uid).sort((x, y) => (y.ts || 0) - (x.ts || 0));
-  b.innerHTML = `<h3>📦 Mes lots (${mine.length})</h3>` + (mine.map(l => `<div class="row" onclick="A.go('lot','${l.id}')"><b>${esc(l.produit)} · ${esc(l.quantite)} ${esc(l.unite)}</b><small>${esc(l.exploNom)} · ${esc(l.date)} · ${esc(l.id)}</small></div>`).join("") || "<p class='mut'>Aucun lot pour le moment.</p>");
+  b.innerHTML = `<h3>📦 Mes lots (${mine.length})</h3>` + (mine.map(l => `<div class="row" onclick="A.go('lot','${sid(l.id)}')"><b>${esc(l.produit)} · ${esc(l.quantite)} ${esc(l.unite)}</b><small>${esc(l.exploNom)} · ${esc(l.date)} · ${esc(l.id)}</small></div>`).join("") || "<p class='mut'>Aucun lot pour le moment.</p>");
 };
 A.lotNew = async () => {
   const msg = $("#lmsg"), ex = EX.find(e => e.id === $("#lx").value), produit = $("#lp").value.trim();
@@ -348,7 +350,7 @@ ${l.note ? `<div class="kv"><small>Remarque</small><b>${esc(l.note)}</b></div>` 
 <div class="kv"><small>Ferme d'origine</small><b>${esc(l.exploNom || (e && e.nom) || "–")}</b></div>
 ${e ? `<p class="mut">📍 ${esc([e.ville, e.province].filter(Boolean).join(", "))}</p>` : ""}
 <img alt="QR du lot" style="width:180px;height:180px;display:block;margin:8px auto" src="${lotQr(l.id)}"></div>
-<div class="card noprint">${e && U ? `<button class="b n" onclick="A.go('fiche','${e.id}')">🌾 Voir la ferme</button>` : ""}${mine ? `<button class="b g" onclick="A.go('etiq','${l.id}')">🏷️ Étiquettes autocollantes</button>` : ""}<button class="b n" onclick="print()">🖨️ Imprimer</button>${mine || ROLE === "admin" ? `<button class="b r" onclick="A.lotDel('${l.id}')">Supprimer le lot</button>` : ""}</div>`;
+<div class="card noprint">${e && U ? `<button class="b n" onclick="A.go('fiche','${sid(e.id)}')">🌾 Voir la ferme</button>` : ""}${mine ? `<button class="b g" onclick="A.go('etiq','${sid(l.id)}')">🏷️ Étiquettes autocollantes</button>` : ""}<button class="b n" onclick="print()">🖨️ Imprimer</button>${mine || ROLE === "admin" ? `<button class="b r" onclick="A.lotDel('${sid(l.id)}')">Supprimer le lot</button>` : ""}</div>`;
 };
 A.lotDel = async id => { if (!confirm("Supprimer ce lot ? Les étiquettes déjà collées ne fonctionneront plus.")) return; try { await deleteDoc(doc(db, "lots", id)); A.go("lots"); } catch (x) { alert(x.code || x.message); } };
 let ETL = null;
@@ -357,7 +359,7 @@ A.etiqFill = async () => {
   const b = $("#etb"); if (!b) return;
   try { const d = await getDoc(doc(db, "lots", cur)); ETL = d.exists() ? { id: cur, ...d.data() } : null; } catch (e) { ETL = null; }
   if (!ETL) { b.innerHTML = `<div class="card"><h3>Lot introuvable</h3><button class="b n" onclick="A.go('lots')">← Mes lots</button></div>`; return; }
-  b.innerHTML = `<style>.lab{display:inline-block;width:46%;margin:1%;border:1px dashed #888;padding:6px;text-align:center;font-size:12px;vertical-align:top;break-inside:avoid;background:#fff;color:#000}.lab img{width:110px;height:110px}</style><div class="card noprint"><h3>🏷️ Étiquettes du lot</h3><p class="mut">${esc(ETL.produit)} · ${esc(ETL.exploNom)} · ${esc(ETL.date)}</p><label>Nombre d'étiquettes<input id="en" type="number" value="12" min="1" max="60" oninput="A.etiqN()"></label><button class="b g" onclick="print()">🖨️ Imprimer la planche</button><button class="b n" onclick="A.go('lot','${ETL.id}')">← Retour au lot</button></div><div id="etg"></div>`;
+  b.innerHTML = `<style>.lab{display:inline-block;width:46%;margin:1%;border:1px dashed #888;padding:6px;text-align:center;font-size:12px;vertical-align:top;break-inside:avoid;background:#fff;color:#000}.lab img{width:110px;height:110px}</style><div class="card noprint"><h3>🏷️ Étiquettes du lot</h3><p class="mut">${esc(ETL.produit)} · ${esc(ETL.exploNom)} · ${esc(ETL.date)}</p><label>Nombre d'étiquettes<input id="en" type="number" value="12" min="1" max="60" oninput="A.etiqN()"></label><button class="b g" onclick="print()">🖨️ Imprimer la planche</button><button class="b n" onclick="A.go('lot','${sid(ETL.id)}')">← Retour au lot</button></div><div id="etg"></div>`;
   A.etiqN();
 };
 A.etiqN = () => {
@@ -370,7 +372,7 @@ A.etiqN = () => {
 const byProv = () => { const o = {}; EX.forEach(e => (o[e.province] ||= []).push(e)); return o; };
 const nationalV = () => `<div id="map" class="map"></div><div class="card"><h3>Mortalité moyenne par province (%)</h3>${Object.entries(byProv()).map(([p, l]) => { const m = l.reduce((a, e) => a + mort(e), 0) / l.length; return `<div class="bar"><span>${esc(p)}</span><i style="width:${Math.min(m * 10, 100)}%"></i><b>${m.toFixed(1)}</b></div>`; }).join("") || "<p class='mut'>Pas encore de données.</p>"}</div>`;
 const notifV = () => { const nf = unreadForum(), al = alerts();
-  return (isStaff() ? visNotif() : "") + `<div class="card"><h3>🔔 Notifications</h3>${nf ? `<div class="row" onclick="A.go('forum')"><b>💬 ${nf} nouvelle(s) publication(s) dans le forum</b><small>Toucher pour lire</small></div>` : ""}${al.map(e => `<div class="row" onclick="A.go('fiche','${e.id}')"><b>${NEWA.includes(e.id) ? "🆕 " : ""}${esc(e.nom)}</b><small>Mortalité ${mort(e).toFixed(1)} % (> 5 %) · ${esc(e.ville)}</small></div>`).join("")}${!nf && !al.length ? "<p class='mut'>Aucune notification.</p>" : ""}</div>`; };
+  return (isStaff() ? visNotif() : "") + `<div class="card"><h3>🔔 Notifications</h3>${nf ? `<div class="row" onclick="A.go('forum')"><b>💬 ${nf} nouvelle(s) publication(s) dans le forum</b><small>Toucher pour lire</small></div>` : ""}${al.map(e => `<div class="row" onclick="A.go('fiche','${sid(e.id)}')"><b>${NEWA.includes(e.id) ? "🆕 " : ""}${esc(e.nom)}</b><small>Mortalité ${mort(e).toFixed(1)} % (> 5 %) · ${esc(e.ville)}</small></div>`).join("")}${!nf && !al.length ? "<p class='mut'>Aucune notification.</p>" : ""}</div>`; };
 const traceV = () => `<div class="card"><h3>🔎 Traçabilité</h3><label>Code de l'exploitation / lot<input id="tc"></label><button class="b g" onclick="A.find($('#tc').value.trim())">Rechercher</button><button class="b n" onclick="SCAN.open('trace')">📷 Scanner un QR code (lot ou membre)</button></div>`;
 const howV = () => `<div class="card"><h3>❓ Comment ça marche</h3><p>1. <b>Inscrivez</b> votre exploitation (élevage ou agriculture).<br>2. <b>Saisie</b> quotidienne : pertes, intrants, vaccins.<br>3. <b>Alertes</b> automatiques si mortalité anormale.<br>4. <b>National</b> : suivi cartographique et statistiques.<br>5. <b>Traçabilité</b> : QR code par exploitation.</p></div>`;
 const aboutV = () => `<div class="card"><h3>🌱 Neoferme</h3><p><b>De la ferme à l'assiette</b><br>Application de suivi des exploitations agricoles et d'élevage du Gabon : inscription des fermes, saisies quotidiennes, alertes, carte nationale et traçabilité. Version 1.2.</p><span class="chip">PC-INFORMATIQUE : 15 applications à son actif</span></div>
@@ -387,7 +389,7 @@ const tbl = (t, o) => { const r = Object.entries(o), s = f => r.reduce((a, [, g]
 function synthV() {
   return `<div class="card noprint"><h3>🛠️ Administration</h3><button class="b g" onclick="print()">🖨️ Imprimer / enregistrer en PDF</button><button class="b n" onclick="A.csv()">📄 Export CSV (Excel)</button><p class="mut">Pour un PDF : Imprimer → « Enregistrer au format PDF ».</p></div><div class="card noprint"><h3>📷 Détecter un lot / membre</h3><button class="b g" onclick="SCAN.open('admin')">📷 Scanner un QR code</button><div id="scl">${window.SCAN?SCAN.histH():""}</div></div>${demoCard()}
 <div class="card" id="print"><h3>Neoferme — Synthèse nationale (${new Date().toLocaleDateString("fr-FR")})</h3>${tbl("Synthèse par catégorie", group(e => e.secteur + " / " + e.categorie))}${tbl("Synthèse par province", group(e => e.province))}
-<h4>Fiches individuelles</h4><table><tr><th>Nom</th><th>Catégorie</th><th>Lieu</th><th>Eff.</th><th>Mort. %</th><th class="noprint">Action</th></tr>${EX.map(e => `<tr onclick="A.go('fiche','${e.id}')"><td>${esc(e.nom)} ${dem(e)}</td><td>${esc(e.categorie)}</td><td>${esc(e.ville)}</td><td>${e.effectif || ""}</td><td>${mort(e).toFixed(1)}</td><td class="noprint"><button class="mini" onclick="event.stopPropagation();A.adel('${e.id}')">🗑️</button></td></tr>`).join("")}</table></div>`;
+<h4>Fiches individuelles</h4><table><tr><th>Nom</th><th>Catégorie</th><th>Lieu</th><th>Eff.</th><th>Mort. %</th><th class="noprint">Action</th></tr>${EX.map(e => `<tr onclick="A.go('fiche','${sid(e.id)}')"><td>${esc(e.nom)} ${dem(e)}</td><td>${esc(e.categorie)}</td><td>${esc(e.ville)}</td><td>${esc(e.effectif || "")}</td><td>${mort(e).toFixed(1)}</td><td class="noprint"><button class="mini" onclick="event.stopPropagation();A.adel('${sid(e.id)}')">🗑️</button></td></tr>`).join("")}</table></div>`;
 }
 A.csv = () => { const h = ["id", "nom", "secteur", "categorie", "province", "ville", "quartier", "village", "lat", "lng", "effectif", "surface_ha", "production_kg", "mortalite_%"];
   const r = EX.map(e => [e.id, e.nom, e.secteur, e.categorie, e.province, e.ville, e.quartier, e.village, e.lat, e.lng, e.effectif, e.surface, e.production, mort(e).toFixed(1)].map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";"));
@@ -458,11 +460,11 @@ async function floadPosts() {
 }
 const postH = p => {
   const mine = !!U && p.uid === U.uid, can = canForum() && (mine || ROLE === "admin"), lk = p.likes || [], liked = !!U && lk.includes(U.uid), im = (p.images || []).filter(okImg);
-  return `<div class="card post${p.hidden ? " hid" : ""}"><div class="ph"><div class="pw" onclick="A.go('membre','${esc(p.uid)}')">${avs(p.photo, p.nom)}<div class="pi"><b>${esc(p.nom || "Membre")}</b><small>${esc(p.role || "")} · ${ago(p.created)}${p.hidden ? " · 🙈 masqué" : ""}</small></div></div></div>
+  return `<div class="card post${p.hidden ? " hid" : ""}"><div class="ph"><div class="pw" onclick="A.go('membre','${sid(p.uid)}')">${avs(p.photo, p.nom)}<div class="pi"><b>${esc(p.nom || "Membre")}</b><small>${esc(p.role || "")} · ${ago(p.created)}${p.hidden ? " · 🙈 masqué" : ""}</small></div></div></div>
 ${p.texte ? `<p class="pt">${esc(p.texte)}</p>` : ""}${im.length ? `<div class="pg">${im.map(u => `<img loading="lazy" alt="" src="${esc(u)}" onclick="window.open(this.src)">`).join("")}</div>` : ""}
-<div class="pa"><button onclick="A.flike('${p.id}')">${liked ? "❤️" : "🤍"} ${lk.length}</button><button onclick="A.fcm('${p.id}')">💬 ${p.nc || 0}</button>
-${mine ? `<button onclick="A.fhide('${p.id}')">${p.hidden ? "👁️ Afficher" : "🙈 Masquer"}</button>` : ""}
-${can ? `<button onclick="A.fdel('${p.id}')">🗑️ Supprimer</button>` : ""}<button onclick="A.fme('${p.id}')">🚫 Retirer pour moi</button></div><div id="cm-${p.id}"></div></div>`;
+<div class="pa"><button onclick="A.flike('${sid(p.id)}')">${liked ? "❤️" : "🤍"} ${lk.length}</button><button onclick="A.fcm('${sid(p.id)}')">💬 ${esc(p.nc || 0)}</button>
+${mine ? `<button onclick="A.fhide('${sid(p.id)}')">${p.hidden ? "👁️ Afficher" : "🙈 Masquer"}</button>` : ""}
+${can ? `<button onclick="A.fdel('${sid(p.id)}')">🗑️ Supprimer</button>` : ""}<button onclick="A.fme('${sid(p.id)}')">🚫 Retirer pour moi</button></div><div id="cm-${p.id}"></div></div>`;
 };
 function drawPosts() {
   const l = FP.filter(vis), box = $("#flist");
@@ -478,8 +480,8 @@ A.flike = async id => {
 A.fhide = async id => { const p = FP.find(x => x.id === id); try { await updateDoc(doc(db, "forum", id), { hidden: !p.hidden }); p.hidden = !p.hidden; drawPosts(); } catch (e) { alert(e.code || e.message); } };
 A.fdel = async id => { if (!confirm("Supprimer cette publication pour tout le monde ?")) return; try { await deleteDoc(doc(db, "forum", id)); FP = FP.filter(x => x.id !== id); drawPosts(); } catch (e) { alert(e.code || e.message); } };
 A.fme = id => { try { localStorage.nfHid = JSON.stringify([...myHidden(), id]); } catch (e) {} drawPosts(); };
-const cmH = id => `${(FCM[id] || []).map(c => `<div class="cm"><div class="pw" onclick="A.go('membre','${esc(c.uid)}')">${avs(c.photo, c.nom)}<div class="pi"><b>${esc(c.nom)}</b><small>${ago(c.created)}</small></div></div><p>${esc(c.texte)}</p>${canForum() && (c.uid === U.uid || ROLE === "admin") ? `<a onclick="A.fcd('${id}','${c.id}')">Supprimer</a>` : ""}</div>`).join("") || '<p class="mut cr">Aucun commentaire.</p>'}
-${canForum() ? `<div class="cmf"><input id="ci-${id}" placeholder="Votre commentaire…" maxlength="500"><button class="b g" onclick="A.fcs('${id}')">Envoyer</button></div>` : `<button class="b n" onclick="A.need()">🔒 Inscrivez-vous pour commenter</button>`}`;
+const cmH = id => `${(FCM[id] || []).map(c => `<div class="cm"><div class="pw" onclick="A.go('membre','${sid(c.uid)}')">${avs(c.photo, c.nom)}<div class="pi"><b>${esc(c.nom)}</b><small>${ago(c.created)}</small></div></div><p>${esc(c.texte)}</p>${canForum() && (c.uid === U.uid || ROLE === "admin") ? `<a onclick="A.fcd('${sid(id)}','${sid(c.id)}')">Supprimer</a>` : ""}</div>`).join("") || '<p class="mut cr">Aucun commentaire.</p>'}
+${canForum() ? `<div class="cmf"><input id="ci-${id}" placeholder="Votre commentaire…" maxlength="500"><button class="b g" onclick="A.fcs('${sid(id)}')">Envoyer</button></div>` : `<button class="b n" onclick="A.need()">🔒 Inscrivez-vous pour commenter</button>`}`;
 async function cmLoad(id) { try { FCM[id] = (await getDocs(query(collection(db, "forum", id, "comments"), orderBy("created", "asc")))).docs.map(d => ({ id: d.id, ...d.data() })); } catch (e) { FCM[id] = []; } }
 A.fcm = async id => {
   if (FOPEN[id]) { delete FOPEN[id]; $("#cm-" + id).innerHTML = ""; return; }
@@ -694,7 +696,7 @@ A.mload = async () => {
   b.innerHTML = `<div class="card"><div class="pav">${okImg(p.photo) ? `<img class="av" src="${esc(p.photo)}" alt="" onclick="A.lb(this.src)">` : `<span class="av">${initial(p.nom)}</span>`}</div><h3>${esc(p.nom || "Membre")} ${dem(p)}</h3>
 <p class="mut">${esc([p.profil, p.ville, p.prov].filter(Boolean).join(" · "))}</p>${p.bio ? `<p>${esc(p.bio)}</p>` : ""}</div>
 <div class="card"><h3>🔳 QR code du membre</h3><img alt="QR membre" style="width:180px;height:180px;display:block;margin:8px auto" src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent("M:"+cur)}"><p class="mut">Scannez ce code dans l'onglet Traçabilité pour ouvrir ce profil.</p><button class="b n noprint" onclick="print()">🖨️ Imprimer</button></div>
-${ex.length ? `<div class="card"><h3>🌾 Exploitations</h3>${ex.map(e => `<div class="row"${U ? ` onclick="A.go('fiche','${e.id}')"` : ""}><b>${esc(e.nom)} ${dem(e)}</b><small>${esc(e.categorie)} · ${esc(e.ville)}</small></div>`).join("")}</div>` : ""}
+${ex.length ? `<div class="card"><h3>🌾 Exploitations</h3>${ex.map(e => `<div class="row"${U ? ` onclick="A.go('fiche','${sid(e.id)}')"` : ""}><b>${esc(e.nom)} ${dem(e)}</b><small>${esc(e.categorie)} · ${esc(e.ville)}</small></div>`).join("")}</div>` : ""}
 <div class="card"><h3>🖼️ Galerie (${ph.length})</h3>${ph.length ? `<div class="gg">${ph.map(x => `<div class="gi"><img loading="lazy" src="${esc(x.u)}" alt="" onclick="A.lb(this.src)"></div>`).join("")}</div>` : `<p class="mut">Aucune photo pour le moment.</p>`}</div>`;
 };
 
@@ -708,7 +710,7 @@ function ephAdd(id) {
   if (id === "ins" && (standalone() || (!window.DIP && !/iphone|ipad|ipod/i.test(navigator.userAgent)))) return;
   let box = $("#eph"); if (!box) { box = document.createElement("div"); box.id = "eph"; document.body.appendChild(box); }
   const p = document.createElement("div"); p.className = "ep"; p.id = "ep-" + id;
-  p.innerHTML = `<button onclick="${EPH[id][1]};A.epx('${id}')">${EPH[id][0]}</button><b onclick="A.epx('${id}')" aria-label="Fermer">✕</b>`;
+  p.innerHTML = `<button onclick="${EPH[id][1]};A.epx('${sid(id)}')">${EPH[id][0]}</button><b onclick="A.epx('${sid(id)}')" aria-label="Fermer">✕</b>`;
   box.appendChild(p); setTimeout(() => A.epx(id, 1), 14000);
 }
 A.epx = (id, auto) => { const p = $("#ep-" + id); if (p) p.remove(); if (!auto) try { sessionStorage["eph" + id] = "1"; } catch (e) {} };
@@ -998,7 +1000,7 @@ A.demoOn = async () => {
     return `<div class="card"><h3>📊 Ma position</h3>${rows.join("") || "<p class='mut'>Renseignez la production, la surface ou l'effectif d'une de vos exploitations pour vous comparer.</p>"}<p class="mut">Comparaison anonyme avec les membres du filtre actif (${peers.length}) : seules des statistiques d'ensemble sont affichées.</p></div>`;
   };
   const rowM = m => { const lieu = [m.ville, m.prov].filter(Boolean).join(", "), tags = [...m.prods, ...m.vars].slice(0, 5).join(" · ");
-    return `<div class="rm" onclick="A.go('membre','${esc(m.id)}')">${avs(m.photo, m.nom)}<div class="pi"><b>${esc(m.nom)} ${dem(m)}</b><small>${esc(m.profil || m.segs.join(" / "))}${lieu ? " · " + esc(lieu) : ""}</small>${tags ? `<small>${esc(tags)}</small>` : ""}<small>${m.exs.length} exploitation(s)</small></div></div>`; };
+    return `<div class="rm" onclick="A.go('membre','${sid(m.id)}')">${avs(m.photo, m.nom)}<div class="pi"><b>${esc(m.nom)} ${dem(m)}</b><small>${esc(m.profil || m.segs.join(" / "))}${lieu ? " · " + esc(lieu) : ""}</small>${tags ? `<small>${esc(tags)}</small>` : ""}<small>${m.exs.length} exploitation(s)</small></div></div>`; };
   const rdraw = () => {
     const fp = $("#rfp"); if (!fp) return;
     const pv = Object.keys(PROVINCES), vl = RF.prov && PROVINCES[RF.prov] ? Object.keys(PROVINCES[RF.prov].villes) : [];

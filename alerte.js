@@ -7,6 +7,8 @@ import { addDoc, updateDoc, deleteDoc, setDoc, getDocs, getDoc } from "./offline
 const auth = getAuth(), db = getFirestore(), COL = "alertes_maladie";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const sid = s => String(s ?? "").replace(/['"\\<>&`\r\n]/g, "");
+const src = s => /^(data:|https:\/\/|blob:)/.test(s) ? sid(s) : "";
 const ADMIN_EMAIL = "pcinformatique28@gmail.com";
 let U = null, ROLE = "", NAME = "", ALL = [], PEND = 0, unsubs = [], pubL = [], mineL = [], admL = [], PH = [], PH0 = 0, TF = { id: "", files: [], n0: 0 }, CUR = "", ZI = { id: "", i: 0 };
 const CACHE = {};
@@ -82,7 +84,7 @@ function band() {
   let b = $("#alb"); if (!b) { b = document.createElement("div"); b.id = "alb"; mn.before(b); b.onclick = () => AL.list(); }
   const L = ALL.filter(a => a.status === "publiee").sort((x, y) => (RANK[y.gravite] || 0) - (RANK[x.gravite] || 0) || ts(y) - ts(x));
   if (!L.length) { b.classList.remove("on"); return; }
-  b.innerHTML = `<div class="lb">🚨 ALERTE</div><div class="tk"><div class="tt">${L.map(a => `<span class="it" onclick="event.stopPropagation();AL.v('${a.id}')">${SEC[a.secteur]?.ico || "🚨"} ${esc(a.titre)} (${(GRAV[a.gravite] || [""])[0]}) — ${esc(a.zone || "")} — ${trs(a)[0]}</span>`).join("<em>●</em>")}</div></div>`;
+  b.innerHTML = `<div class="lb">🚨 ALERTE</div><div class="tk"><div class="tt">${L.map(a => `<span class="it" onclick="event.stopPropagation();AL.v('${sid(a.id)}')">${SEC[a.secteur]?.ico || "🚨"} ${esc(a.titre)} (${(GRAV[a.gravite] || [""])[0]}) — ${esc(a.zone || "")} — ${trs(a)[0]}</span>`).join("<em>●</em>")}</div></div>`;
   b.classList.add("on"); b.querySelector(".tt").style.animationDuration = Math.max(20, L.length * 15) + "s";
 }
 function merge() { const m = new Map(); [...pubL, ...mineL, ...admL].forEach(a => m.set(a.id, a)); ALL = [...m.values()]; PEND = staff() ? ALL.filter(a => a.status === "en_attente").length : 0; band(); badge(); }
@@ -106,7 +108,7 @@ const x = () => $("#alo").classList.remove("on");
 function list(f) {
   f = f || "all"; const s = staff(), sr = (a, b) => (RANK[b.gravite] || 0) - (RANK[a.gravite] || 0) || ts(b) - ts(a);
   ALL.filter(a => a.status === "publiee").forEach(a => mark("p:" + a.id)); badge();
-  const card = a => { const g = GRAV[a.gravite] || GRAV.moyenne, tr = trs(a); return `<div class="alc" style="border-left:6px solid ${g[1]}" onclick="AL.v('${a.id}')">${a.thumb ? `<img class="alt" src="${a.thumb}">` : `<div class="alt ph0">${SEC[a.secteur]?.ico || "🚨"}</div>`}<div class="alm"><b>${esc(a.titre)}</b><small>${SEC[a.secteur]?.nom || ""} · ${esc(a.cible || "")} · 📍 ${esc(a.zone || "")}</small><span class="gb" style="background:${g[1]}">${g[0]}</span>${a.status !== "publiee" ? `<span class="gb" style="background:${a.status === "rejetee" ? "#c62828" : "#ef6c00"}">${ST[a.status] || ""}</span>` : `<span class="gb" style="background:${tr[1]}">${tr[0]}</span>`}</div></div>`; };
+  const card = a => { const g = GRAV[a.gravite] || GRAV.moyenne, tr = trs(a); return `<div class="alc" style="border-left:6px solid ${g[1]}" onclick="AL.v('${sid(a.id)}')">${a.thumb ? `<img class="alt" src="${src(a.thumb)}">` : `<div class="alt ph0">${SEC[a.secteur]?.ico || "🚨"}</div>`}<div class="alm"><b>${esc(a.titre)}</b><small>${SEC[a.secteur]?.nom || ""} · ${esc(a.cible || "")} · 📍 ${esc(a.zone || "")}</small><span class="gb" style="background:${g[1]}">${g[0]}</span>${a.status !== "publiee" ? `<span class="gb" style="background:${a.status === "rejetee" ? "#c62828" : "#ef6c00"}">${ST[a.status] || ""}</span>` : `<span class="gb" style="background:${tr[1]}">${tr[0]}</span>`}</div></div>`; };
   const pub = ALL.filter(a => a.status === "publiee" && (f === "all" || a.secteur === f)).sort(sr);
   const pend = s ? ALL.filter(a => a.status === "en_attente") : [], clo = s ? ALL.filter(a => ["close", "rejetee"].includes(a.status)) : [];
   const mine = !s && U ? ALL.filter(a => a.uid === U.uid && a.status !== "publiee") : [];
@@ -127,7 +129,7 @@ function view(id) {
   badge();
   const blk = (t, v, c) => v ? `<div class="alb2 ${c || ""}"><h4>${t}</h4><p>${esc(v).replace(/\n/g, "<br>")}</p></div>` : "";
   const ban = a.status === "en_attente" ? `<div class="alb2" style="background:#fff3e0;border:1px solid #ffb74d"><h4>⏳ En attente de validation par l'administration</h4><p>Ce signalement n'est pas encore visible du public.</p></div>` : a.status === "rejetee" ? `<div class="alb2 red"><h4>❌ Signalement refusé par l'administration</h4><p>Motif : ${esc(a.motifRefus || "non précisé")}</p></div>` : "";
-  const mod = own && !adm && ["en_attente", "rejetee"].includes(a.status) ? `<button class="alx2 o" onclick="AL.f('${id}')">✏️ Corriger et renvoyer à l'administration</button>` : "";
+  const mod = own && !adm && ["en_attente", "rejetee"].includes(a.status) ? `<button class="alx2 o" onclick="AL.f('${sid(id)}')">✏️ Corriger et renvoyer à l'administration</button>` : "";
   const lien = /^https?:\/\//i.test(a.traitLien || "") ? `<p><a href="${esc(a.traitLien)}" target="_blank" rel="noopener">🔗 Document officiel en ligne</a></p>` : "";
   const trd = a.traitEnvoye && (adm || own || (a.traitPublic && a.status === "publiee")) ? `<div class="alb2 ok"><h4>📁 Dossier de traitement officiel</h4>${a.traitNote ? `<p>${esc(a.traitNote).replace(/\n/g, "<br>")}</p>` : ""}${lien}<div id="al_trf">${a.traitN ? "⏳ Chargement des fichiers…" : ""}</div></div>` : "";
   const tp = adm ? `<div class="alb2" style="background:#e3f2fd;border:1px solid #90caf9"><h4>💊 Traitement immédiat (admin)</h4>
@@ -138,8 +140,8 @@ function view(id) {
   <input type="file" id="al_tf" accept="application/pdf,image/*" multiple style="display:none" onchange="AL.ta(this)">
   <button class="alx2 k" onclick="document.getElementById('al_tf').click()">📎 Joindre PDF ou images (max 5)</button>
   <label class="alf"><input type="checkbox" id="al_tpub" style="width:auto"> Visible aussi par le public</label>
-  <button class="alx2 g" onclick="AL.ts('${id}')">📨 Envoyer à l'auteur et mettre à jour</button></div>` : "";
-  const acts = adm ? `<hr>${a.status !== "publiee" ? `<button class="alx2 g" onclick="AL.set('${id}','publiee')">🚨 Publier en urgence</button>` : `<button class="alx2 k" onclick="AL.set('${id}','close')">✅ Clôturer l'alerte</button>`}${a.status === "en_attente" ? `<button class="alx2 o" onclick="AL.rej('${id}')">❌ Refuser (avec motif)</button>` : ""}<button class="alx2" onclick="AL.f('${id}')">✏️ Compléter / modifier la fiche</button><button class="alx2 k" onclick="AL.del('${id}')">🗑️ Supprimer</button>` : "";
+  <button class="alx2 g" onclick="AL.ts('${sid(id)}')">📨 Envoyer à l'auteur et mettre à jour</button></div>` : "";
+  const acts = adm ? `<hr>${a.status !== "publiee" ? `<button class="alx2 g" onclick="AL.set('${sid(id)}','publiee')">🚨 Publier en urgence</button>` : `<button class="alx2 k" onclick="AL.set('${sid(id)}','close')">✅ Clôturer l'alerte</button>`}${a.status === "en_attente" ? `<button class="alx2 o" onclick="AL.rej('${sid(id)}')">❌ Refuser (avec motif)</button>` : ""}<button class="alx2" onclick="AL.f('${sid(id)}')">✏️ Compléter / modifier la fiche</button><button class="alx2 k" onclick="AL.del('${sid(id)}')">🗑️ Supprimer</button>` : "";
   sheet(`${ban}<span class="gb" style="background:${g[1]}">Gravité : ${g[0]}</span>${a.status === "close" ? `<span class="gb" style="background:#555">${ST.close}</span>` : ""}
   <h2>${s.ico} ${esc(a.titre)}</h2><p class="mt">${s.nom} · ${esc(a.cible || "")} · 📍 ${esc(a.zone || "")}${a.dateApparition ? " · depuis le " + esc(a.dateApparition) : ""}${a.nbCas ? " · " + a.nbCas + " cas" : ""}</p>
   ${a.status === "publiee" || adm || own ? `<div class="trb" style="background:${tr[1]}">${tr[0]}</div>` : ""}
@@ -149,7 +151,7 @@ function view(id) {
   ${trd}${blk("🛡️ Prévention", a.prevention)}${blk("📋 Conduite officielle à tenir", a.conduite, "red")}${blk("☎️ Contacts officiels", a.contactsOff)}
   <p class="mt">Signalé par ${esc(a.auteur || "—")}${a.publishedAt ? " · publié le " + fmt(a.publishedAt) : ""}</p>
   <p class="mt">ℹ️ Information préventive. En cas de doute, contactez les services officiels compétents (vétérinaires, agricoles ou sanitaires).</p>
-  ${a.status === "publiee" ? `<button class="alx2" onclick="AL.sh('${id}')">📤 Partager l'alerte</button>` : ""}${mod}<button class="alx2 k" onclick="AL.list()">← Retour aux alertes</button>${tp}${acts}`, "Alerte maladie");
+  ${a.status === "publiee" ? `<button class="alx2" onclick="AL.sh('${sid(id)}')">📤 Partager l'alerte</button>` : ""}${mod}<button class="alx2 k" onclick="AL.list()">← Retour aux alertes</button>${tp}${acts}`, "Alerte maladie");
   loadX(id);
 }
 
@@ -165,13 +167,13 @@ async function loadX(id) {
   if (a.nPhotos) try {
     const s = await getDocs(collection(db, COL, id, "photos"));
     CACHE[id] = s.docs.map(d => d.data()).sort((p, q) => p.i - q.i).map(p => p.data);
-    const g = $("#al_gal"); if (g && CUR === id) g.innerHTML = `<div class="phg">${CACHE[id].map((p, i) => `<div class="pht" onclick="AL.z('${id}',${i})"><img src="${p}"></div>`).join("")}</div>`;
+    const g = $("#al_gal"); if (g && CUR === id) g.innerHTML = `<div class="phg">${CACHE[id].map((p, i) => `<div class="pht" onclick="AL.z('${sid(id)}',${i})"><img src="${src(p)}"></div>`).join("")}</div>`;
   } catch (e) { const g = $("#al_gal"); if (g) g.innerHTML = ""; }
   if (a.traitN && (adm || own || (a.traitPublic && a.status === "publiee"))) try {
     const s = await getDocs(collection(db, COL, id, "traitement"));
     const L = s.docs.map(d => ({ k: d.id, ...d.data() })).sort((p, q) => p.k.localeCompare(q.k));
     if (adm && CUR === id) { TF = { id, files: L.map(f => ({ nom: f.nom, type: f.type, size: f.size, data: f.data })), n0: L.length }; tfRender(); }
-    const z = $("#al_trf"); if (z && CUR === id) z.innerHTML = L.map(f => f.type.startsWith("image/") ? `<p><b>🖼️ ${esc(f.nom)}</b><br><img src="${f.data}" style="max-width:100%;border-radius:10px"><a class="alx2 g" href="${f.data}" download="${esc(f.nom)}">⬇️ Télécharger</a></p>` : `<a class="alx2 g" href="${f.data}" download="${esc(f.nom)}">📄 ${esc(f.nom)} (${Math.round((f.size || 0) / 1024)} Ko)</a>`).join("");
+    const z = $("#al_trf"); if (z && CUR === id) z.innerHTML = L.map(f => f.type.startsWith("image/") ? `<p><b>🖼️ ${esc(f.nom)}</b><br><img src="${src(f.data)}" style="max-width:100%;border-radius:10px"><a class="alx2 g" href="${src(f.data)}" download="${esc(f.nom)}">⬇️ Télécharger</a></p>` : `<a class="alx2 g" href="${src(f.data)}" download="${esc(f.nom)}">📄 ${esc(f.nom)} (${Math.round((f.size || 0) / 1024)} Ko)</a>`).join("");
   } catch (e) { console.warn("traitement", e.code); const z = $("#al_trf"); if (z) z.innerHTML = ""; }
 }
 
@@ -202,7 +204,7 @@ async function trSave(id) {
   } catch (e) { alert("Erreur : " + (e.code || e.message)); }
 }
 
-function phRender() { const g = $("#al_ph"); if (!g) return; g.innerHTML = PH.map((p, i) => `<div class="pht"><img src="${p}"><b onclick="AL.pd(${i})">✕</b></div>`).join(""); const n = $("#al_phn"); if (n) n.textContent = PH.length + "/10"; }
+function phRender() { const g = $("#al_ph"); if (!g) return; g.innerHTML = PH.map((p, i) => `<div class="pht"><img src="${src(p)}"><b onclick="AL.pd(${i})">✕</b></div>`).join(""); const n = $("#al_phn"); if (n) n.textContent = PH.length + "/10"; }
 async function phAdd(inp) {
   const fl = [...inp.files], room = 10 - PH.length; inp.value = "";
   if (fl.length > room) alert(room > 0 ? "Maximum 10 photos : seules " + room + " photo(s) seront ajoutées." : "Maximum 10 photos atteint.");
@@ -225,7 +227,7 @@ function form(id) {
   <label class="alf"><span id="al_cl">${S.cible}</span><input id="al_cible" value="${esc(a.cible || "")}" placeholder="${S.ex}"></label>
   <label class="alf">Zone / localité touchée<input id="al_zone" value="${esc(a.zone || "")}" placeholder="Province, commune, village…"></label>
   <label class="alf">Date d'apparition<input type="date" id="al_date" value="${esc(a.dateApparition || new Date().toISOString().slice(0, 10))}"></label>
-  <label class="alf">Nombre de cas / animaux / parcelles atteints<input type="number" min="0" id="al_nb" value="${a.nbCas || ""}"></label>
+  <label class="alf">Nombre de cas / animaux / parcelles atteints<input type="number" min="0" id="al_nb" value="${esc(a.nbCas || "")}"></label>
   <label class="alf">Gravité estimée<select id="al_gravite">${opt(GRAV, a.gravite || "moyenne")}</select></label>
   <label class="alf">Signes et symptômes observés<textarea id="al_sympt" rows="5" placeholder="Décrivez précisément ce que vous voyez : aspect, comportement, mortalité, évolution…">${esc(a.symptomes || "")}</textarea></label>
   <div class="alf">Photos des cas <span id="al_phn" class="mt">0/10</span><small>10 photos maximum, compressées automatiquement.</small><div id="al_ph" class="phg"></div>
@@ -239,7 +241,7 @@ function form(id) {
   <label class="alf">Contacts officiels (service, téléphone)<textarea id="al_coff" rows="2">${esc(a.contactsOff || "")}</textarea></label>
   <label class="alf"><input type="checkbox" id="al_urg" style="width:auto" ${a.status === "publiee" ? "checked disabled" : "checked"}> 🚨 Publier en urgence (bande rouge visible par tous)</label>` : `<p class="mt">Votre signalement sera vérifié par l'administration avant publication.</p>`}
   <p id="al_msg" style="color:#c62828;font-weight:700"></p>
-  <button id="al_sv" class="alx2 r" onclick="AL.save('${id || ""}')">${adm ? "Enregistrer" : "Envoyer le signalement"}</button><button class="alx2 k" onclick="AL.list()">Annuler</button>`, id ? "Modifier l'alerte" : "Signaler une maladie");
+  <button id="al_sv" class="alx2 r" onclick="AL.save('${sid(id || "")}')">${adm ? "Enregistrer" : "Envoyer le signalement"}</button><button class="alx2 k" onclick="AL.list()">Annuler</button>`, id ? "Modifier l'alerte" : "Signaler une maladie");
   if (id && a.nPhotos) loadPh(id);
 }
 function sc() {
